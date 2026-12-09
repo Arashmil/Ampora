@@ -60,7 +60,7 @@ app.add_middleware(
 
 @app.get("/", include_in_schema=False)
 def root_redirect():
-    return RedirectResponse(url="http://localhost:3000")
+    return {"status": "ok", "service": "Ampora API", "docs": "/docs"}
 
 
 @app.get("/api/health")

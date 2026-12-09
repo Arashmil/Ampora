@@ -1,5 +1,6 @@
 """Ampora backend configuration."""
 import os
+import tempfile
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -8,7 +9,10 @@ ROOT_DIR = BASE_DIR.parent
 load_dotenv(ROOT_DIR / ".env")
 load_dotenv(BASE_DIR / ".env")
 
-DATA_DIR = BASE_DIR / "data"
+IS_VERCEL = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
+
+# Vercel serverless filesystem is read-only outside /tmp
+DATA_DIR = (Path(tempfile.gettempdir()) / "ampora-data") if IS_VERCEL else (BASE_DIR / "data")
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR = DATA_DIR / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -16,10 +20,13 @@ MODEL_DIR = DATA_DIR / "models"
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
 # Postgres-ready via SQLAlchemy: set DATABASE_URL env var to switch to Postgres
-DATABASE_URL = os.getenv(
+_raw_db_url = os.getenv(
     "DATABASE_URL",
     f"sqlite:///{(DATA_DIR / 'campuswatt.db').as_posix()}",
 )
+if _raw_db_url.startswith("postgres://"):
+    _raw_db_url = _raw_db_url.replace("postgres://", "postgresql://", 1)
+DATABASE_URL = _raw_db_url
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
