@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Brand & Telemetry Accents */
+  --color-electric-cyan: #22D3EE;
+  --color-energy-emerald: #10B981;
+  --color-solar-amber: #F59E0B;
+  --color-voltage-sky: #0EA5E9;
+  --color-crimson: #EF4444;
+  --color-slate-navy: #0B1220;
+
+  /* Light Mode Semantic Surfaces */
+  --color-light-primary: #006591;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #0EA5E9;
+  --color-light-on-primary-container: #003751;
+  --color-light-secondary: #006C49;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #6CF8BB;
+  --color-light-on-secondary-container: #00714D;
+  --color-light-tertiary: #855300;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-tertiary-container: #D88A00;
+  --color-light-on-tertiary-container: #4A2C00;
+  --color-light-error: #B91A24;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD7;
+  --color-light-on-error-container: #930013;
+  --color-light-background: #F9F9FF;
+  --color-light-on-background: #151B2A;
+  --color-light-surface: #F9F9FF;
+  --color-light-surface-dim: #D3DAEE;
+  --color-light-surface-bright: #F9F9FF;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F1F3FF;
+  --color-light-surface-container: #E9EDFF;
+  --color-light-surface-container-high: #E2E8FC;
+  --color-light-surface-container-highest: #DCE2F6;
+  --color-light-on-surface: #151B2A;
+  --color-light-surface-variant: #DAE4EE;
+  --color-light-on-surface-variant: #3E4850;
+  --color-light-outline: #6E7881;
+  --color-light-outline-variant: #BEC8D2;
+
+  /* Dark Mode Semantic Surfaces */
+  --color-dark-primary: #89CEFF;
+  --color-dark-on-primary: #00344D;
+  --color-dark-primary-container: #0EA5E9;
+  --color-dark-on-primary-container: #003751;
+  --color-dark-secondary: #4EDEA3;
+  --color-dark-on-secondary: #003824;
+  --color-dark-secondary-container: #00A572;
+  --color-dark-on-secondary-container: #002114;
+  --color-dark-tertiary: #FFB95F;
+  --color-dark-on-tertiary: #472A00;
+  --color-dark-tertiary-container: #D88A00;
+  --color-dark-on-tertiary-container: #4A2C00;
+  --color-dark-error: #FFB3AD;
+  --color-dark-on-error: #68000A;
+  --color-dark-error-container: #930013;
+  --color-dark-on-error-container: #FFDAD7;
+  --color-dark-background: #0C1321;
+  --color-dark-on-background: #DCE2F6;
+  --color-dark-surface: #0C1321;
+  --color-dark-surface-dim: #0C1321;
+  --color-dark-surface-bright: #323949;
+  --color-dark-surface-container-lowest: #070E1C;
+  --color-dark-surface-container-low: #151B2A;
+  --color-dark-surface-container: #19202E;
+  --color-dark-surface-container-high: #232A39;
+  --color-dark-surface-container-highest: #2E3544;
+  --color-dark-on-surface: #DCE2F6;
+  --color-dark-surface-variant: #3E4850;
+  --color-dark-on-surface-variant: #BEC8D2;
+  --color-dark-outline: #88929B;
+  --color-dark-outline-variant: #3E4850;
+
+  /* Typography */
+  --font-display: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-headline: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-title: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-body: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-label: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+}
+
+/* Typography Scale Helpers matching Stitch tokens */
+.text-display-lg { font-size: 36px; line-height: 44px; letter-spacing: -0.5px; font-weight: 700; }
+.text-headline-lg { font-size: 24px; line-height: 32px; letter-spacing: -0.25px; font-weight: 700; }
+.text-headline-md { font-size: 20px; line-height: 28px; letter-spacing: -0.1px; font-weight: 600; }
+.text-title-lg { font-size: 16px; line-height: 24px; letter-spacing: 0px; font-weight: 600; }
+.text-title-md { font-size: 14px; line-height: 20px; letter-spacing: 0px; font-weight: 600; }
+.text-body-lg { font-size: 15px; line-height: 22px; letter-spacing: 0px; font-weight: 400; }
+.text-body-md { font-size: 14px; line-height: 20px; letter-spacing: 0px; font-weight: 400; }
+.text-label-lg { font-size: 13px; line-height: 18px; letter-spacing: 0.2px; font-weight: 600; }
+.text-label-md { font-size: 12px; line-height: 16px; letter-spacing: 0.3px; font-weight: 500; }
+.text-label-sm { font-size: 11px; line-height: 14px; letter-spacing: 0.4px; font-weight: 600; }
+.text-mono-lg { font-size: 28px; line-height: 34px; letter-spacing: -0.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.text-mono-md { font-size: 16px; line-height: 22px; letter-spacing: 0px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.text-mono-sm { font-size: 12px; line-height: 16px; letter-spacing: 0px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* Material Symbols Outlined */
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Blueprint Circuit Grid */
+.blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(34, 211, 238, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(34, 211, 238, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+html:not(.dark) .blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(14, 165, 233, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(14, 165, 233, 0.08) 1px, transparent 1px);
+}
+
+/* Hologram Hover & Selection Physics */
+.holo-node {
+  transition: transform 250ms cubic-bezier(0.16, 1, 0.3, 1), filter 250ms cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+}
+
+.holo-node:hover,
+.holo-node.is-selected {
+  transform: translateY(-6px);
+}
+
+/* Card & Interactive Lift */
+.card-lift {
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1), border-color 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holo-node,
+  .card-lift,
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

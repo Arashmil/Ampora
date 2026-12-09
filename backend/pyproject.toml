@@ -1,0 +1,21 @@
+[project]
+name = "ampora-backend"
+version = "0.1.0"
+description = "Ampora backend - Campus Energy Intelligence"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "sqlalchemy>=2.0.35",
+    "pandas>=2.2.3",
+    "numpy>=2.1.0",
+    "scikit-learn>=1.5.2",
+    "lightgbm>=4.5.0",
+    "openpyxl>=3.1.5",
+    "pypdf>=5.1.0",
+    "pillow>=11.0.0",
+    "python-multipart>=0.0.12",
+    "httpx>=0.27.2",
+    "google-genai>=0.8.0",
+    "pydantic>=2.9.2",
+]
