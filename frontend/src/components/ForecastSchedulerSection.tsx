@@ -31,6 +31,7 @@ export default function ForecastSchedulerSection({
   const [mape, setMape] = useState<number>(4.2);
   const [rmse, setRmse] = useState<number>(5.8);
   const [startHour, setStartHour] = useState<number>(11.5);
+  const [durationHours, setDurationHours] = useState<number>(3);
   const [bestHour, setBestHour] = useState<number>(11.5);
   const [whatIfCost, setWhatIfCost] = useState<number>(64);
   const [solarPct, setSolarPct] = useState<number>(92);
@@ -42,12 +43,10 @@ export default function ForecastSchedulerSection({
     fetch(`/api/forecast?building_slug=${encodeURIComponent(bSlug)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.rows) {
-          setRows(d.rows.slice(-24));
-        }
+        if (d?.rows) setRows(d.rows.slice(-48));
         if (d?.metrics) {
-          if (d.metrics.mape_pct != null) setMape(Number(d.metrics.mape_pct));
-          if (d.metrics.rmse_kw != null) setRmse(Number(d.metrics.rmse_kw));
+          if (d.metrics.overall_mape_pct != null) setMape(Number(d.metrics.overall_mape_pct));
+          if (d.metrics.overall_rmse_kw != null) setRmse(Number(d.metrics.overall_rmse_kw));
         }
       })
       .catch(() => {});
@@ -56,12 +55,12 @@ export default function ForecastSchedulerSection({
   useEffect(() => {
     const hInt = Math.floor(startHour);
     fetch(
-      `/api/schedule?building_slug=${encodeURIComponent(bSlug)}&start_hour=${hInt}&duration_hours=3`
+      `/api/schedule?building_slug=${encodeURIComponent(bSlug)}&start_hour=${hInt}&duration_hours=${durationHours}`
     )
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.best_window?.start_hour != null) {
-          setBestHour(d.best_window.start_hour);
+        if (d?.recommended_window?.start_hour != null) {
+          setBestHour(d.recommended_window.start_hour);
         }
         if (d?.what_if) {
           setWhatIfCost(Math.round(d.what_if.cost_inr));
@@ -70,7 +69,6 @@ export default function ForecastSchedulerSection({
         }
       })
       .catch(() => {
-        // fallback calculation
         const dist = Math.abs(startHour - 11.5);
         const sPct = Math.max(8, Math.round(92 - dist * 14));
         const cost = Math.round(679 - (sPct / 100) * 615);
@@ -78,7 +76,7 @@ export default function ForecastSchedulerSection({
         setWhatIfCost(cost);
         setDailySavings(679 - cost);
       });
-  }, [bSlug, startHour]);
+  }, [bSlug, startHour, durationHours]);
 
   const fmt = (h: number) => {
     const norm = ((h % 24) + 24) % 24;
@@ -89,9 +87,10 @@ export default function ForecastSchedulerSection({
 
   const monthlySavings = dailySavings * 30;
   const barLeftPct = (startHour / 24) * 100;
+  const barWidthPct = (durationHours / 24) * 100;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="view-enter flex flex-col gap-6">
       <div>
         <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
           Forecast &amp; Smart Load Scheduler
@@ -138,30 +137,30 @@ export default function ForecastSchedulerSection({
             <AreaChart data={rows} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
               <defs>
                 <linearGradient id="solarAreaFc" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#F59E0B" stopOpacity={0.35} />
+                  <stop offset="0%" stopColor="#F59E0B" stopOpacity={0.32} />
                   <stop offset="100%" stopColor="#F59E0B" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(136,146,155,0.14)" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fill: "#88929B", fontSize: 10, fontFamily: "JetBrains Mono" }}
+                tick={{ fill: "#94A3B8", fontSize: 10, fontFamily: "JetBrains Mono" }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
-                tick={{ fill: "#88929B", fontSize: 10, fontFamily: "JetBrains Mono" }}
+                tick={{ fill: "#94A3B8", fontSize: 10, fontFamily: "JetBrains Mono" }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#151B2A",
-                  borderColor: "rgba(34, 211, 238, 0.35)",
+                  backgroundColor: "#0C111D",
+                  borderColor: "rgba(56, 189, 248, 0.35)",
                   borderRadius: "8px",
                   fontFamily: "JetBrains Mono",
                   fontSize: "12px",
-                  color: "#DCE2F6",
+                  color: "#F1F5F9",
                 }}
               />
               <Area
@@ -171,23 +170,26 @@ export default function ForecastSchedulerSection({
                 stroke="#F59E0B"
                 strokeWidth={2.2}
                 fill="url(#solarAreaFc)"
+                animationDuration={450}
               />
               <Area
                 type="monotone"
                 dataKey="predicted_kw"
                 name="Predicted Demand (kW)"
-                stroke="#22D3EE"
+                stroke="#38BDF8"
                 strokeWidth={2.5}
                 strokeDasharray="6 4"
                 fill="none"
+                animationDuration={450}
               />
               <Area
                 type="monotone"
                 dataKey="actual_kw"
                 name="Actual Meter (kW)"
-                stroke="#0EA5E9"
+                stroke="#0284C7"
                 strokeWidth={2.5}
                 fill="none"
+                animationDuration={450}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -214,39 +216,54 @@ export default function ForecastSchedulerSection({
               Interactive Smart Water Pump Scheduler
             </h2>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Drag the What-If Start Time slider to shift the 3-hour Hostel pump cycle (18.5 kW) onto solar hours.
+              Adjust cycle duration and start time to align movable pumps onto peak rooftop solar hours.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setStartHour(bestHour)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-energy-emerald text-slate-navy font-label text-label-lg hover:opacity-90 transition-opacity"
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              wb_sunny
-            </span>
-            <span>Snap to Best Solar Window</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex p-1 rounded-md bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant gap-1">
+              {[2, 3, 4].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDurationHours(d)}
+                  className={`px-2.5 py-1 rounded font-mono text-label-md transition-colors ${
+                    durationHours === d
+                      ? "bg-electric-cyan text-slate-navy"
+                      : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  }`}
+                >
+                  {d}h
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setStartHour(bestHour)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-energy-emerald text-slate-navy font-label text-label-lg hover:opacity-90 transition-opacity"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                wb_sunny
+              </span>
+              <span>Snap to Best Solar Window</span>
+            </button>
+          </div>
         </div>
 
         {/* 24-Hour Tactile Visual Timeline Bar */}
         <div className="flex flex-col gap-3">
           <div className="relative w-full h-12 rounded-md bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
-            {/* Best Solar Zone (11:00–15:00) */}
             <div className="absolute top-0 bottom-0 left-[45%] w-[18%] bg-solar-amber/20 border-x border-solar-amber/50 flex items-center justify-center">
               <span className="font-label text-label-sm text-solar-amber">Peak Solar</span>
             </div>
-            {/* Evening Peak Tariff Zone (18:00–22:00) */}
             <div className="absolute top-0 bottom-0 left-[75%] w-[17%] bg-crimson/15 border-x border-crimson/40 flex items-center justify-center">
               <span className="font-label text-label-sm text-light-error dark:text-dark-error">Peak Tariff</span>
             </div>
-            {/* Movable Pump Window Block (3h = 12.5% width) */}
             <div
-              style={{ left: `${barLeftPct}%` }}
-              className="absolute top-1.5 bottom-1.5 w-[12.5%] rounded bg-electric-cyan/90 border border-electric-cyan flex items-center justify-center shadow-md transition-all duration-100"
+              style={{ left: `${barLeftPct}%`, width: `${barWidthPct}%` }}
+              className="absolute top-1.5 bottom-1.5 rounded bg-electric-cyan/95 border border-electric-cyan flex items-center justify-center shadow-md transition-all duration-200 ease-out"
             >
               <span className="font-mono tabular-nums text-mono-sm text-slate-navy font-bold">
-                {fmt(startHour)}–{fmt(startHour + 3)}
+                {fmt(startHour)}–{fmt(startHour + durationHours)}
               </span>
             </div>
           </div>
@@ -262,9 +279,9 @@ export default function ForecastSchedulerSection({
               id="start-hour-slider"
               type="range"
               min={0}
-              max={21}
+              max={24 - durationHours}
               step={0.5}
-              value={startHour}
+              value={Math.min(startHour, 24 - durationHours)}
               onChange={(e) => setStartHour(parseFloat(e.target.value))}
               className="w-full accent-electric-cyan cursor-pointer"
             />
@@ -276,7 +293,7 @@ export default function ForecastSchedulerSection({
 
         {/* Live-Updating Scheduler KPIs */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant">
+          <div className="card-lift p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant">
             <span className="block font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1">
               Selected Window Cost
             </span>
@@ -284,19 +301,19 @@ export default function ForecastSchedulerSection({
               Rs {whatIfCost}
             </span>
           </div>
-          <div className="p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant">
+          <div className="card-lift p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant">
             <span className="block font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1">
               Rooftop Solar Used
             </span>
             <span className="font-mono tabular-nums text-mono-lg text-energy-emerald">{solarPct}%</span>
           </div>
-          <div className="p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant">
+          <div className="card-lift p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant">
             <span className="block font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1">
               Daily Savings vs. Peak
             </span>
             <span className="font-mono tabular-nums text-mono-lg text-electric-cyan">Rs {dailySavings}/day</span>
           </div>
-          <div className="p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant">
+          <div className="card-lift p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant">
             <span className="block font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1">
               Monthly Savings
             </span>

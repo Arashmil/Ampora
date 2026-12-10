@@ -70,7 +70,7 @@ export default function BuildingDetailSection({
   const lightsPct = Math.round((lightsVal / totalSplit) * 100);
   const pumpPct = Math.max(1, 100 - acPct - labPct - lightsPct);
 
-  const chartData = series.slice(-24).map((p) => ({
+  const chartData = series.map((p) => ({
     label: p.label,
     total_kw: Number((p.total_kw * scale).toFixed(2)),
     ac_kw: Number((p.ac_kw * scale).toFixed(2)),

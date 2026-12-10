@@ -118,7 +118,7 @@ export default function SidebarNav({
         {!collapsed ? (
           <div className="flex items-center justify-between gap-2 px-2 py-2 rounded bg-light-surface-container-low dark:bg-dark-surface-container">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-energy-emerald animate-pulse" aria-hidden="true" />
+              <span className="w-2 h-2 rounded-full bg-energy-emerald live-dot" aria-hidden="true" />
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
                 Grid Connected
               </span>
@@ -129,7 +129,7 @@ export default function SidebarNav({
           </div>
         ) : (
           <div className="flex items-center justify-center py-2" title="Grid Connected • 50.0 Hz">
-            <span className="w-2.5 h-2.5 rounded-full bg-energy-emerald animate-pulse" />
+            <span className="w-2.5 h-2.5 rounded-full bg-energy-emerald live-dot" />
           </div>
         )}
       </div>

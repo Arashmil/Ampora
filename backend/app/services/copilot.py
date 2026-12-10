@@ -19,6 +19,14 @@ from ..models import (
 from .scheduler import compute_hourly_schedule_scores
 
 
+def _clean_plain_text(text: str) -> str:
+    """Remove raw markdown symbols (**, ##, `) so replies read cleanly in the UI."""
+    cleaned = re.sub(r"\*\*(.*?)\*\*", r"\1", text)
+    cleaned = re.sub(r"^#{1,6}\s*", "", cleaned, flags=re.MULTILINE)
+    cleaned = cleaned.replace("`", "")
+    return cleaned.strip()
+
+
 def _resolve_building(db: Session, building_slug: Optional[str]) -> Optional[Building]:
     if not building_slug:
         return db.query(Building).order_by(Building.id).first()
@@ -26,12 +34,13 @@ def _resolve_building(db: Session, building_slug: Optional[str]) -> Optional[Bui
     b = db.query(Building).filter(Building.slug == s).first()
     if b:
         return b
-    # Friendly aliases ("block b", "lab", "hostel", "academic")
     all_b = db.query(Building).all()
-    if "b" in s or "hostel" in s:
+    if "silver jubilee-2" in s or "silver jubilee 2" in s or "sj2" in s or "sj-2" in s or "hostel" in s:
         return next((x for x in all_b if "hostel" in x.slug), all_b[0] if all_b else None)
-    if "c" in s or "lab" in s:
+    if "silver jubilee-1" in s or "silver jubilee 1" in s or "sj1" in s or "sj-1" in s or "lab" in s:
         return next((x for x in all_b if "lab" in x.slug), all_b[0] if all_b else None)
+    if "millenium" in s or "millennium" in s or "admin" in s or "academic" in s:
+        return next((x for x in all_b if "academic" in x.slug), all_b[0] if all_b else None)
     return next((x for x in all_b if x.slug in s or s in x.name.lower()), all_b[0] if all_b else None)
 
 
@@ -276,7 +285,13 @@ def generate_daily_report(db: Session) -> Dict[str, Any]:
     return {"generated_at": datetime.now().isoformat(), "bullets": bullets}
 
 
-def ask_copilot(db: Session, question: str, building_slug: Optional[str] = None, context: Optional[Dict] = None) -> Dict[str, Any]:
+def ask_copilot(
+    db: Session,
+    question: str,
+    building_slug: Optional[str] = None,
+    context: Optional[Dict] = None,
+    history: Optional[List[Dict[str, str]]] = None,
+) -> Dict[str, Any]:
     """
     Answer user question or execute UI action using Gemini function calling (if key set)
     or deterministic tool-backed grounding (if offline/no key).
@@ -345,22 +360,31 @@ def ask_copilot(db: Session, question: str, building_slug: Optional[str] = None,
 
             sys_inst = (
                 "You are Ampora's Energy Copilot for non-technical college administrators. "
-                "Explain everything in plain, friendly words. NEVER invent any number. "
-                "Every number you mention MUST come directly from calling the provided tools. "
-                "Always state that appliance-level breakdowns are 'estimated' and simulator data is 'Simulated data'. "
-                "Never claim room-level or floor-level meter readings."
+                "Answer ONLY about this campus energy website using the provided tools. "
+                "NEVER invent any number. Format your answer in clean plain text with short labeled lines "
+                "(e.g. 'Summary:', 'Key Numbers:', 'Recommended Action:') and NO markdown symbols like ** or ##."
+            )
+            history_lines = []
+            for h in (history or [])[-6:]:
+                role = "Admin" if h.get("role") == "user" else "Copilot"
+                history_lines.append(f"{role}: {h.get('text', '')}")
+            history_block = "\n".join(history_lines)
+            prompt_text = (
+                f"Selected building: {building_slug or 'all'}.\n"
+                + (f"Recent conversation:\n{history_block}\n\n" if history_block else "")
+                + f"Admin's latest question: {question}"
             )
             resp = client.models.generate_content(
                 model=os.getenv("GEMINI_MODEL", config.GEMINI_MODEL),
-                contents=f"Selected building: {building_slug or 'all'}. User question: {question}",
+                contents=prompt_text,
                 config=types.GenerateContentConfig(
                     system_instruction=sys_inst,
                     tools=[get_usage, get_alerts, get_forecast, simulate_schedule, get_accuracy],
-                    temperature=0.2,
+                    temperature=0.35,
                 ),
             )
             return {
-                "answer": resp.text,
+                "answer": _clean_plain_text(resp.text or ""),
                 "mode": "gemini_tool_calling",
                 "tool_calls": tool_calls_log,
                 "ui_action": ui_action,
@@ -368,68 +392,123 @@ def ask_copilot(db: Session, question: str, building_slug: Optional[str] = None,
         except Exception as exc:
             tool_calls_log.append({"tool": "gemini_fallback_notice", "reason": str(exc)})
 
-    # Deterministic tool-grounded fallback (zero hallucinated numbers)
+    # Deterministic tool-grounded fallback (zero hallucinated numbers, clean plain text)
+    target_b_for_query = _resolve_building(db, question) if any(
+        k in q_lower for k in ["millenium", "millennium", "silver", "admin", "hostel", "lab", "academic"]
+    ) else _resolve_building(db, building_slug)
+    target_slug = target_b_for_query.slug if target_b_for_query else building_slug
+
     if not tool_calls_log:
-        if "alert" in q_lower or "waste" in q_lower or "explain" in q_lower:
-            res = tool_get_alerts(db, building_slug)
-            tool_calls_log.append({"tool": "get_alerts", "args": {"building_slug": building_slug}, "result": res})
+        if any(w in q_lower for w in ["hi", "hello", "hey", "help"]) and len(q_lower.split()) <= 5:
+            answer = (
+                "Summary: Hello! I am Ampora's Energy Copilot.\n\n"
+                "What I can help you with:\n"
+                "• Potential savings & solar pump scheduling (e.g. 'What if the pump ran at 11 AM?')\n"
+                "• CO2 reduction & open waste alerts (e.g. 'Summarize today's open waste')\n"
+                "• Tomorrow's demand forecast & peak load\n"
+                "• Building meter usage & model accuracy"
+            )
+        elif any(w in q_lower for w in ["co2", "carbon", "emission", "tree"]):
+            buildings = db.query(Building).all()
+            daily_co2 = sum(compute_hourly_schedule_scores(db, b)["daily_co2_saved_kg"] for b in buildings)
+            monthly_co2 = round(daily_co2 * 30, 1)
+            alerts_res = tool_get_alerts(db, target_slug if building_slug else None)
+            tool_calls_log.append({"tool": "get_alerts", "args": {"building_slug": target_slug}, "result": alerts_res})
+            answer = (
+                f"Summary: Shifting campus water pumps to peak rooftop solar hours can avoid {monthly_co2} kg of CO2 per month (equivalent to ~{max(1, round(monthly_co2 / 22))} mature trees).\n\n"
+                f"Open Waste Impact:\n"
+                f"• Current open waste alerts account for {alerts_res['total_co2_kg']} kg of avoidable CO2.\n"
+                f"• Grid factor used: {CO2_KG_PER_KWH} kg CO2 per kWh."
+            )
+        elif any(w in q_lower for w in ["pump", "schedule", "solar", "save", "saving"]):
+            res = tool_simulate_schedule(db, target_slug, start_hour=11)
+            tool_calls_log.append({"tool": "simulate_schedule", "args": {"building_slug": target_slug, "start_hour": 11}, "result": res})
+            answer = (
+                f"Summary: For {res['building']}, the best pump schedule is {res['best_recommended_window']}.\n\n"
+                f"Savings & Solar:\n"
+                f"• Daily savings: Rs {res['best_savings_inr']}/day (~Rs {round(res['best_savings_inr'] * 30):,}/month)\n"
+                f"• Rooftop solar coverage at 11:00: {res['solar_covered_pct']}%\n"
+                f"• Pump rating: {res['pump_kw']} kW for {res['duration_hours']} hours"
+            )
+        elif any(w in q_lower for w in ["alert", "waste", "spike", "explain", "why"]):
+            res = tool_get_alerts(db, target_slug if building_slug or target_b_for_query else None)
+            tool_calls_log.append({"tool": "get_alerts", "args": {"building_slug": target_slug}, "result": res})
             if res["alerts"]:
                 top = res["alerts"][0]
                 answer = (
-                    f"Based on our rule-based waste detector, the largest open issue is in **{top['building']}**: "
-                    f"**{top['title']}**. It started at {top['start_time']} and lasted **{top['duration_minutes']} minutes**, "
-                    f"wasting **Rs {top['rupees_wasted']:.0f}** ({top['co2_kg']:.1f} kg CO2). "
-                    f"Rule fired: `{top['rule_fired']}` with **{int(top['confidence']*100)}% confidence**. "
-                    f"(Note: appliance breakdown is estimated from Simulated data.)"
+                    f"Summary: Found {res['count']} open waste alerts totalling Rs {res['total_rupees_wasted']:,.0f} wasted.\n\n"
+                    f"Largest Alert:\n"
+                    f"• Building: {top['building']}\n"
+                    f"• Issue: {top['title']}\n"
+                    f"• Window: {top['start_time']} ({top['duration_minutes']} minutes)\n"
+                    f"• Impact: Rs {top['rupees_wasted']:.0f} wasted ({top['co2_kg']:.1f} kg CO2)\n"
+                    f"• Confidence: {int(top['confidence']*100)}% (estimated from building meter)"
                 )
             else:
-                answer = "There are currently no open waste alerts for this selection."
-        elif "forecast" in q_lower or "tomorrow" in q_lower or "peak" in q_lower:
-            res = tool_get_forecast(db, building_slug)
-            tool_calls_log.append({"tool": "get_forecast", "args": {"building_slug": building_slug}, "result": res})
+                answer = "Summary: There are currently no open waste alerts for this selection."
+        elif any(w in q_lower for w in ["forecast", "tomorrow", "peak", "predict"]):
+            res = tool_get_forecast(db, target_slug)
+            tool_calls_log.append({"tool": "get_forecast", "args": {"building_slug": target_slug}, "result": res})
             answer = (
-                f"For **{res.get('building')}**, tomorrow's predicted total demand is **{res.get('tomorrow_total_kwh')} kWh**, "
-                f"with an expected peak of **{res.get('expected_peak_kw')} kW** at **{res.get('expected_peak_hour')}**. "
-                f"On held-out test days, our LightGBM forecaster achieved **{res.get('model_metrics', {}).get('overall_mape_pct', 'N/A')}% MAPE**."
+                f"Summary: Tomorrow's demand forecast for {res.get('building')} is {res.get('tomorrow_total_kwh')} kWh.\n\n"
+                f"Peak & Accuracy:\n"
+                f"• Expected peak: {res.get('expected_peak_kw')} kW at {res.get('expected_peak_hour')}\n"
+                f"• Backtest error: {res.get('model_metrics', {}).get('overall_mape_pct', 'N/A')}% MAPE"
             )
-        elif "accuracy" in q_lower or "error" in q_lower or "f1" in q_lower or "mae" in q_lower:
+        elif any(w in q_lower for w in ["accuracy", "error", "f1", "mae", "mape", "trust"]):
             res = tool_get_accuracy(db)
             tool_calls_log.append({"tool": "get_accuracy", "args": {}, "result": res})
             dm = res["disaggregator"]["metrics"]
             answer = (
-                f"On the held-out 15 test days (never seen during training), our disaggregator ({res['disaggregator']['version']}) "
-                f"achieved an overall MAE of **{dm.get('overall_mae_kw')} kW**, On/Off F1 score of **{dm.get('overall_f1')}**, "
-                f"and total energy error of **{dm.get('total_energy_error_pct')}%**."
+                f"Summary: Evaluated on 15 unseen test days (strict time-based split).\n\n"
+                f"Model Performance:\n"
+                f"• Average error (MAE): {dm.get('overall_mae_kw')} kW\n"
+                f"• On/Off detection score (F1): {dm.get('overall_f1')}\n"
+                f"• Total energy error: {dm.get('total_energy_error_pct')}%"
+            )
+        elif any(w in q_lower for w in ["weather", "temp", "location", "campus"]):
+            from .weather import get_current_weather_snapshot, get_saved_location
+            loc = get_saved_location()
+            w = get_current_weather_snapshot()
+            answer = (
+                f"Summary: Active campus location is {loc.get('display_name') or 'not set yet'}.\n\n"
+                f"Live Weather:\n"
+                f"• Temperature: {w.get('temperature_c') if w.get('temperature_c') is not None else 'Not synced'}°C\n"
+                f"• Condition: {w.get('weather_label', 'Unknown')}"
             )
         else:
-            res = tool_get_usage(db, building_slug)
-            tool_calls_log.append({"tool": "get_usage", "args": {"building_slug": building_slug}, "result": res})
+            res = tool_get_usage(db, target_slug)
+            tool_calls_log.append({"tool": "get_usage", "args": {"building_slug": target_slug}, "result": res})
             est = res.get("estimated_appliances", {})
             answer = (
-                f"For **{res.get('building')}** on **{res.get('date')}** (Simulated data), total meter usage was **{res.get('total_kwh')} kWh** "
-                f"with a peak of **{res.get('peak_total_kw')} kW** at **{res.get('peak_time')}**. "
-                f"Estimated split: AC **{est.get('ac_kwh_estimated', 0)} kWh**, Lights **{est.get('lights_kwh_estimated', 0)} kWh**, "
-                f"Lab/IT **{est.get('lab_equipment_kwh_estimated', 0)} kWh**, Water Pump **{est.get('water_pump_kwh_estimated', 0)} kWh** "
-                f"(avg confidence {int(est.get('avg_confidence', 0.85)*100)}%)."
+                f"Summary: {res.get('building')} metered {res.get('total_kwh')} kWh on {res.get('date')} (Simulated data).\n\n"
+                f"Breakdown (Estimated):\n"
+                f"• Peak load: {res.get('peak_total_kw')} kW at {res.get('peak_time')}\n"
+                f"• ACs: {est.get('ac_kwh_estimated', 0)} kWh | Lights: {est.get('lights_kwh_estimated', 0)} kWh\n"
+                f"• Lab/IT: {est.get('lab_equipment_kwh_estimated', 0)} kWh | Water Pump: {est.get('water_pump_kwh_estimated', 0)} kWh\n"
+                f"• Average confidence: {int(est.get('avg_confidence', 0.85)*100)}%"
             )
     else:
-        # Format answer from already-executed action tool call
         last = tool_calls_log[-1]["result"]
         if "simulated_start_hour" in last:
             answer = (
-                f"If the **{last['pump_kw']} kW** water pump in **{last['building']}** runs at **{last['simulated_start_hour']}** "
-                f"for {last['duration_hours']} hours, it will cost **Rs {last['estimated_cost_inr']}** and use **{last['solar_covered_pct']}%** rooftop solar "
-                f"(saving **Rs {last['savings_vs_evening_inr']}** vs evening peak). Best recommended window: **{last['best_recommended_window']}** "
-                f"(saves **Rs {last['best_savings_inr']}/day**)."
+                f"Summary: Running the {last['pump_kw']} kW water pump in {last['building']} at {last['simulated_start_hour']} for {last['duration_hours']} hours.\n\n"
+                f"Simulation Result:\n"
+                f"• Estimated grid cost: Rs {last['estimated_cost_inr']}\n"
+                f"• Rooftop solar used: {last['solar_covered_pct']}%\n"
+                f"• Savings vs evening peak: Rs {last['savings_vs_evening_inr']}/day\n"
+                f"• Best recommended window: {last['best_recommended_window']} (saves Rs {last['best_savings_inr']}/day)"
             )
         else:
             answer = (
-                f"Updated view to **{last.get('building')}** on **{last.get('date')}**. "
-                f"Total metered usage: **{last.get('total_kwh', 'N/A')} kWh** (peak **{last.get('peak_total_kw', 'N/A')} kW** at {last.get('peak_time', 'N/A')})."
+                f"Summary: Updated dashboard to {last.get('building')} on {last.get('date')}.\n\n"
+                f"Metered Totals:\n"
+                f"• Total energy: {last.get('total_kwh', 'N/A')} kWh\n"
+                f"• Peak demand: {last.get('peak_total_kw', 'N/A')} kW at {last.get('peak_time', 'N/A')}"
             )
 
     return {
-        "answer": answer,
+        "answer": _clean_plain_text(answer),
         "mode": "tool_grounded_local",
         "tool_calls": tool_calls_log,
         "ui_action": ui_action,

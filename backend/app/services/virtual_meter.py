@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ..config import CO2_KG_PER_KWH
 from ..database import SessionLocal
 from ..models import ApplianceEstimate, Building, MeterReading, WasteAlert
+from .weather import get_current_weather_snapshot
 
 
 class VirtualMeterState:
@@ -38,11 +39,16 @@ meter_state = VirtualMeterState()
 
 
 def _generate_live_point(b: Building, ts: datetime, demo_step: int, demo_mode: bool) -> Dict:
-    """Generate one realistic live building meter reading + estimated split."""
+    """Generate one realistic live building meter reading + estimated split driven by live campus weather."""
     h = ts.hour + ts.minute / 60.0
     is_weekend = ts.weekday() >= 5
-    temp_c = round(26.5 + 5.5 * math.sin(2 * math.pi * (h - 9.0) / 24.0) + float(meter_state.rng.normal(0, 0.15)), 2)
-    solar_factor = math.sin(math.pi * (h - 6.0) / 12.0) ** 1.3 if 6 <= h <= 18 else 0.0
+    live_w = get_current_weather_snapshot()
+    raw_temp = live_w.get("temperature_c")
+    raw_cloud = live_w.get("solar_cloud_multiplier")
+    base_temp = float(raw_temp) if raw_temp is not None else 26.5
+    cloud_mult = float(raw_cloud) if raw_cloud is not None else 0.9
+    temp_c = round(base_temp + float(meter_state.rng.normal(0, 0.12)), 2)
+    solar_factor = (math.sin(math.pi * (h - 6.0) / 12.0) ** 1.3 * cloud_mult) if 6 <= h <= 18 else 0.0
     solar_kw = round(b.solar_capacity_kw * solar_factor, 2)
 
     btype = b.building_type

@@ -40,7 +40,7 @@ def seed_buildings(db: Session) -> list[Building]:
     specs = [
         {
             "slug": "academic-block",
-            "name": "Academic Block",
+            "name": "Millenium Block",
             "building_type": "academic",
             "floors": 4,
             "operating_start_hour": 8,
@@ -58,7 +58,7 @@ def seed_buildings(db: Session) -> list[Building]:
         },
         {
             "slug": "hostel-block",
-            "name": "Hostel",
+            "name": "Silver Jubilee-2",
             "building_type": "hostel",
             "floors": 5,
             "operating_start_hour": 0,
@@ -76,7 +76,7 @@ def seed_buildings(db: Session) -> list[Building]:
         },
         {
             "slug": "lab-block",
-            "name": "Lab Block",
+            "name": "Silver Jubilee-1",
             "building_type": "lab",
             "floors": 3,
             "operating_start_hour": 8,

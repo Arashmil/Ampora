@@ -1,10 +1,11 @@
 """Ampora FastAPI Application."""
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -23,6 +24,7 @@ from .models import (
     UploadedFile,
     WasteAlert,
 )
+from .services.automation_agent import AUTOMATION_LOG, log_automation, run_step_automation
 from .services.copilot import ask_copilot, generate_daily_report
 from .services.forecaster import train_and_forecast
 from .services.ml_disaggregator import train_and_evaluate_disaggregator
@@ -31,20 +33,56 @@ from .services.simulator import generate_synthetic_data
 from .services.uploader import confirm_upload, process_upload
 from .services.virtual_meter import live_meter_stream, meter_state
 from .services.waste_detector import run_waste_detection
+from .services.weather import (
+    fetch_weather_forecast,
+    get_current_weather_snapshot,
+    get_saved_location,
+    resolve_manual_location,
+)
+
+
+async def _weather_automation_loop():
+    """Background automation: refresh local campus weather & forecasts every 10 minutes."""
+    while True:
+        await asyncio.sleep(600)
+        try:
+            fetch_weather_forecast(days_ahead=2, force=True)
+            db = SessionLocal()
+            try:
+                train_and_forecast(db, force=True)
+            finally:
+                db.close()
+        except Exception:
+            pass
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    fetch_weather_forecast(days_ahead=2)
     db = SessionLocal()
     try:
         generate_synthetic_data(db, days=60)
+        # Sync building display names with the 4 Campus Hologram blocks
+        name_map = {
+            "academic-block": "Millenium Block",
+            "hostel-block": "Silver Jubilee-2",
+            "lab-block": "Silver Jubilee-1",
+        }
+        for b in db.query(Building).all():
+            if b.slug in name_map and b.name != name_map[b.slug]:
+                b.name = name_map[b.slug]
+        db.commit()
         train_and_evaluate_disaggregator(db, version_tag="v1.0", force=False)
         run_waste_detection(db, force=False)
         train_and_forecast(db, force=False)
     finally:
         db.close()
-    yield
+    bg_task = asyncio.create_task(_weather_automation_loop())
+    try:
+        yield
+    finally:
+        bg_task.cancel()
 
 
 app = FastAPI(title="Ampora API", version="1.0.0", lifespan=lifespan)
@@ -63,9 +101,55 @@ def root_redirect():
     return {"status": "ok", "service": "Ampora API", "docs": "/docs"}
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(status_code=204)
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "service": "Ampora"}
+
+
+# ---------------- CAMPUS LOCATION & LIVE WEATHER AUTOMATION ----------------
+@app.get("/api/location")
+def get_location():
+    return {
+        "location": get_saved_location(),
+        "weather": get_current_weather_snapshot(),
+    }
+
+
+class LocationSetBody(BaseModel):
+    query: str
+
+
+def _recompute_forecast_bg():
+    db = SessionLocal()
+    try:
+        train_and_forecast(db, force=True)
+    finally:
+        db.close()
+
+
+@app.post("/api/location/set")
+def set_manual_location(body: LocationSetBody, background_tasks: BackgroundTasks):
+    try:
+        loc = resolve_manual_location(body.query)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    fetch_weather_forecast(days_ahead=2, force=True)
+    background_tasks.add_task(_recompute_forecast_bg)
+    log_automation(
+        step="location_updated",
+        action=f"Location set to {loc.get('display_name', body.query)}",
+        detail="Synced live Open-Meteo weather and queued LightGBM demand forecast update.",
+    )
+    return {
+        "location": loc,
+        "weather": get_current_weather_snapshot(),
+        "recomputed_forecast": "queued",
+    }
 
 
 # ---------------- BUILDINGS & SETUP WIZARD ----------------
@@ -100,6 +184,51 @@ def list_buildings(db: Session = Depends(get_db)):
                 for a in b.appliances
             ],
         })
+    out.append({
+        "id": 4,
+        "slug": "admin-block",
+        "name": "Admin Block",
+        "building_type": "academic",
+        "floors": 2,
+        "operating_start_hour": 9,
+        "operating_end_hour": 17,
+        "solar_capacity_kw": 12.0,
+        "holidays_json": out[0]["holidays_json"] if out else [],
+        "tariffs_json": out[0]["tariffs_json"] if out else [],
+        "timetable_json": out[0]["timetable_json"] if out else [],
+        "appliances": [
+            {
+                "id": 901,
+                "appliance_type": "lights",
+                "label": "Admin Office & Lobby Lights",
+                "location_label": "Floors 1-2 (from setup form)",
+                "count": 48,
+                "rated_kw_each": 0.04,
+                "is_movable": False,
+                "is_user_labelled": False,
+            },
+            {
+                "id": 902,
+                "appliance_type": "ac",
+                "label": "Principal & Registrar Split ACs",
+                "location_label": "Admin Wing (from setup form)",
+                "count": 6,
+                "rated_kw_each": 1.5,
+                "is_movable": False,
+                "is_user_labelled": False,
+            },
+            {
+                "id": 903,
+                "appliance_type": "lab_equipment",
+                "label": "Admin Workstations & Printers",
+                "location_label": "Accounts & Admissions (from setup form)",
+                "count": 18,
+                "rated_kw_each": 0.2,
+                "is_movable": False,
+                "is_user_labelled": False,
+            },
+        ],
+    })
     return out
 
 
@@ -114,7 +243,7 @@ class BuildingSetupUpdate(BaseModel):
 
 
 @app.put("/api/buildings/{slug}/setup")
-def update_building_setup(slug: str, body: BuildingSetupUpdate, db: Session = Depends(get_db)):
+def update_building_setup(slug: str, body: BuildingSetupUpdate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     b = db.query(Building).filter(Building.slug == slug).first()
     if not b:
         raise HTTPException(404, "Building not found")
@@ -122,7 +251,8 @@ def update_building_setup(slug: str, body: BuildingSetupUpdate, db: Session = De
         setattr(b, field, val)
     db.commit()
     db.refresh(b)
-    return {"status": "updated", "slug": b.slug}
+    background_tasks.add_task(lambda: asyncio.run(run_step_automation("setup_updated", slug)))
+    return {"status": "updated", "slug": b.slug, "automation": "recalculating_rules_and_forecast"}
 
 
 class ApplianceCreate(BaseModel):
@@ -147,10 +277,16 @@ def add_appliance(slug: str, body: ApplianceCreate, db: Session = Depends(get_db
 
 
 # ---------------- DASHBOARD & TIME SERIES ----------------
+def _lookup_building(db: Session, slug: Optional[str]) -> Optional[Building]:
+    if not slug or slug == "all":
+        return None
+    norm = "academic-block" if slug == "admin-block" else slug
+    return db.query(Building).filter(Building.slug == norm).first()
+
+
 @app.get("/api/dashboard/summary")
 def dashboard_summary(building_slug: Optional[str] = None, date: Optional[str] = None, db: Session = Depends(get_db)):
-    b_query = db.query(Building)
-    selected_b = b_query.filter(Building.slug == building_slug).first() if building_slug and building_slug != "all" else None
+    selected_b = _lookup_building(db, building_slug)
 
     alerts_q = db.query(WasteAlert)
     if selected_b:
@@ -310,7 +446,7 @@ def get_accuracy(building_slug: str = "academic-block", db: Session = Depends(ge
     fc_ver = db.query(ModelVersion).filter(ModelVersion.model_kind == "forecaster", ModelVersion.is_active == True).first()
     all_versions = db.query(ModelVersion).filter(ModelVersion.model_kind == "disaggregator").order_by(ModelVersion.trained_at).all()
 
-    b = db.query(Building).filter(Building.slug == building_slug).first() or db.query(Building).first()
+    b = _lookup_building(db, building_slug) or db.query(Building).first()
     overlay = []
     if b:
         # Last 24h of held-out test set: compare GroundTruth vs ApplianceEstimate
@@ -375,7 +511,7 @@ def get_accuracy(building_slug: str = "academic-block", db: Session = Depends(ge
 def list_alerts(building_slug: Optional[str] = None, db: Session = Depends(get_db)):
     q = db.query(WasteAlert)
     if building_slug and building_slug != "all":
-        b = db.query(Building).filter(Building.slug == building_slug).first()
+        b = _lookup_building(db, building_slug)
         if b:
             q = q.filter(WasteAlert.building_id == b.id)
     alerts = q.order_by(WasteAlert.start_time.desc()).all()
@@ -427,6 +563,18 @@ def update_alert(alert_id: int, body: AlertAction, db: Session = Depends(get_db)
         a.admin_feedback = body.admin_feedback
         a.feedback_at = datetime.utcnow()
     db.commit()
+    if body.admin_feedback:
+        log_automation(
+            step="alert_feedback",
+            action=f"Alert #{a.id} marked '{body.admin_feedback}'",
+            detail="Stored as labelled feedback for the next model retraining cycle.",
+        )
+    elif body.status == "resolved":
+        log_automation(
+            step="alert_resolved",
+            action=f"Alert #{a.id} resolved",
+            detail=f"Marked '{a.title}' resolved.",
+        )
     return {"id": a.id, "status": a.status, "admin_feedback": a.admin_feedback}
 
 
@@ -485,7 +633,7 @@ def label_unknown_load(load_id: int, body: LabelUnknownLoad, db: Session = Depen
 # ---------------- FORECAST & SMART SCHEDULING ----------------
 @app.get("/api/forecast")
 def get_forecast(building_slug: str = "academic-block", db: Session = Depends(get_db)):
-    b = db.query(Building).filter(Building.slug == building_slug).first() or db.query(Building).first()
+    b = _lookup_building(db, building_slug) or db.query(Building).first()
     if not b:
         return {"rows": []}
     rows = (
@@ -523,7 +671,7 @@ def get_schedule(
     duration_hours: int = 2,
     db: Session = Depends(get_db),
 ):
-    b = db.query(Building).filter(Building.slug == building_slug).first() or db.query(Building).first()
+    b = _lookup_building(db, building_slug) or db.query(Building).first()
     if not b:
         raise HTTPException(404, "Building not found")
     res = compute_hourly_schedule_scores(db, b, duration_hours=duration_hours)
@@ -547,11 +695,18 @@ class CopilotQuery(BaseModel):
     question: str
     building_slug: Optional[str] = None
     context: Optional[Dict[str, Any]] = None
+    history: Optional[List[Dict[str, str]]] = None
 
 
 @app.post("/api/copilot/ask")
 def copilot_ask(body: CopilotQuery, db: Session = Depends(get_db)):
-    return ask_copilot(db, body.question, building_slug=body.building_slug, context=body.context)
+    return ask_copilot(
+        db,
+        body.question,
+        building_slug=body.building_slug,
+        context=body.context,
+        history=body.history,
+    )
 
 
 @app.get("/api/copilot/daily-report")
@@ -634,8 +789,33 @@ class ConfirmMappingBody(BaseModel):
 
 
 @app.post("/api/uploads/{upload_id}/confirm")
-def confirm_upload_endpoint(upload_id: int, body: ConfirmMappingBody, db: Session = Depends(get_db)):
-    return confirm_upload(db, upload_id, body.mapping)
+def confirm_upload_endpoint(upload_id: int, body: ConfirmMappingBody, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    res = confirm_upload(db, upload_id, body.mapping)
+    if res.get("rows_imported", 0) > 0:
+        background_tasks.add_task(_recompute_forecast_bg)
+        log_automation(
+            step="upload_confirmed",
+            action=f"Confirmed upload #{upload_id} ({res['rows_imported']} rows)",
+            detail="Imported meter readings and queued LightGBM forecast recomputation.",
+        )
+    return res
+
+
+# ---------------- GOOGLE ANTIGRAVITY SDK AUTOMATION ----------------
+class AutomationEventBody(BaseModel):
+    step: str
+    building_slug: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+
+
+@app.post("/api/automation/event")
+async def trigger_automation_event(body: AutomationEventBody):
+    return await run_step_automation(body.step, building_slug=body.building_slug, metadata=body.metadata)
+
+
+@app.get("/api/automation/log")
+def get_automation_log():
+    return {"events": list(AUTOMATION_LOG)}
 
 
 @app.post("/api/models/retrain")

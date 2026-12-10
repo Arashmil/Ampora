@@ -26,7 +26,7 @@ export default function AmporaPage() {
 
   const [buildings, setBuildings] = useState<BuildingInfo[]>([]);
   const [selectedBuilding, setSelectedBuilding] = useState<string>("all");
-  const [selectedDate, setSelectedDate] = useState<string>("2026-12-09");
+  const [selectedDate, setSelectedDate] = useState<string>("");
   const [detailMeta, setDetailMeta] = useState<{ name: string; color: string }>({
     name: "Millenium Block",
     color: "#C084FC",
@@ -44,6 +44,21 @@ export default function AmporaPage() {
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [copilotQuestion, setCopilotQuestion] = useState<string | null>(null);
   const [focusedAlertId, setFocusedAlertId] = useState<number | null>(null);
+
+  const [campusLoc, setCampusLoc] = useState<{
+    city?: string | null;
+    display_name?: string | null;
+    lat?: number | null;
+    lon?: number | null;
+    needs_location?: boolean;
+  } | null>(null);
+  const [liveWeather, setLiveWeather] = useState<{ temperature_c?: number | null; weather_label?: string } | null>(null);
+  const [syncingWeather, setSyncingWeather] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [askLocationPrompt, setAskLocationPrompt] = useState(false);
+  const [autoInsight, setAutoInsight] = useState<{ step: string; insight: string; engine: string } | null>(null);
+  const [autoLogs, setAutoLogs] = useState<Array<{ timestamp: string; step: string; action: string; detail: string; engine: string }>>([]);
+  const [showAutoLog, setShowAutoLog] = useState(false);
 
   const toggleTheme = () => {
     const next = !isDark;
@@ -88,13 +103,106 @@ export default function AmporaPage() {
     }
   }, [selectedBuilding, selectedDate]);
 
+  const fetchLocationAndWeather = useCallback(async () => {
+    try {
+      const res = await fetch("/api/location");
+      if (res.ok) {
+        const data = await res.json();
+        if (data.location) {
+          setCampusLoc(data.location);
+          if (data.location.needs_location) {
+            if (typeof navigator !== "undefined" && navigator.geolocation) {
+              navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                  handleSetLocation(`${pos.coords.latitude}, ${pos.coords.longitude}`);
+                },
+                () => {
+                  setAskLocationPrompt(true);
+                },
+                { timeout: 4000 }
+              );
+            } else {
+              setAskLocationPrompt(true);
+            }
+          }
+        }
+        if (data.weather) setLiveWeather(data.weather);
+      }
+    } catch {
+      // ignore
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSetLocation = async (query: string): Promise<boolean> => {
+    setSyncingWeather(true);
+    setLocationError(null);
+    try {
+      const res = await fetch("/api/location/set", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setLocationError(data?.detail || "Could not resolve that location.");
+        return false;
+      }
+      if (data.location) setCampusLoc(data.location);
+      if (data.weather) setLiveWeather(data.weather);
+      fetchDashboardData();
+      return true;
+    } catch {
+      setLocationError("Network error while resolving location.");
+      return false;
+    } finally {
+      setSyncingWeather(false);
+    }
+  };
+
   useEffect(() => {
     fetchBuildings();
-  }, [fetchBuildings]);
+    fetchLocationAndWeather();
+  }, [fetchBuildings, fetchLocationAndWeather]);
+
+  const triggerAutomationStep = useCallback(async (step: string, bSlug?: string, metadata?: Record<string, unknown>) => {
+    try {
+      const res = await fetch("/api/automation/event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          step,
+          building_slug: bSlug ?? selectedBuilding,
+          metadata: metadata || {},
+        }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setAutoInsight(d);
+      }
+      const logRes = await fetch("/api/automation/log");
+      if (logRes.ok) {
+        const ld = await logRes.json();
+        setAutoLogs(ld.events || []);
+      }
+    } catch {
+      // ignore
+    }
+  }, [selectedBuilding]);
 
   useEffect(() => {
     fetchDashboardData();
-  }, [fetchDashboardData]);
+    triggerAutomationStep("building_selected", selectedBuilding, { date: selectedDate, section: activeSection });
+  }, [fetchDashboardData, triggerAutomationStep, selectedBuilding, selectedDate, activeSection]);
+
+  // Self-updating 60-second automation loop
+  useEffect(() => {
+    const id = setInterval(() => {
+      fetchDashboardData();
+      fetchLocationAndWeather();
+    }, 60000);
+    return () => clearInterval(id);
+  }, [fetchDashboardData, fetchLocationAndWeather]);
 
   // Live Virtual Meter SSE Stream
   useEffect(() => {
@@ -187,9 +295,58 @@ export default function AmporaPage() {
             setCopilotQuestion(null);
             setCopilotOpen(true);
           }}
+          locationDisplay={campusLoc?.display_name || campusLoc?.city || undefined}
+          locationCoords={
+            campusLoc?.lat != null && campusLoc?.lon != null
+              ? `${campusLoc.lat}, ${campusLoc.lon}`
+              : undefined
+          }
+          weatherTempC={liveWeather?.temperature_c ?? undefined}
+          weatherLabel={liveWeather?.weather_label}
+          syncingWeather={syncingWeather}
+          locationError={locationError}
+          forceOpenLocationPrompt={askLocationPrompt}
+          onSetLocation={async (q) => {
+            const ok = await handleSetLocation(q);
+            if (ok) setAskLocationPrompt(false);
+            return ok;
+          }}
         />
 
         <main className="flex-1 p-6 flex flex-col gap-6 max-w-[1440px] w-full">
+          {autoInsight && (
+            <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-electric-cyan/30 px-4 py-2.5 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="w-2 h-2 rounded-full bg-energy-emerald animate-pulse" />
+                  <span className="font-semibold text-electric-cyan">Live Campus Insight:</span>
+                  <span className="text-light-on-surface dark:text-dark-on-surface">{autoInsight.insight}</span>
+                </div>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setShowAutoLog((s) => !s)}
+                    className="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-electric-cyan underline"
+                  >
+                    {showAutoLog ? "Hide activity" : `Recent Activity (${autoLogs.length})`}
+                  </button>
+                </div>
+              </div>
+              {showAutoLog && autoLogs.length > 0 && (
+                <div className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant max-h-36 overflow-y-auto space-y-1 text-[11px]">
+                  {autoLogs.slice(0, 8).map((ev, idx) => (
+                    <div key={idx} className="flex items-center justify-between gap-2 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      <span>
+                        <strong className="text-light-on-surface dark:text-dark-on-surface">{ev.action}</strong> — {ev.detail}
+                      </span>
+                      <span className="font-mono shrink-0">{ev.timestamp.slice(11, 19)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {activeSection === "overview" && (
             <OverviewSection
               summary={summary}
@@ -233,6 +390,8 @@ export default function AmporaPage() {
               unknownLoads={unknownLoads}
               series={summary?.series ?? []}
               focusedAlertId={focusedAlertId}
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
               onRefresh={fetchDashboardData}
               onExplainAlert={handleExplain}
             />

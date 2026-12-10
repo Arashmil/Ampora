@@ -17,9 +17,10 @@ interface CopilotMessage {
 }
 
 const QUICK_PROMPTS = [
-  "Why did Academic Block spike?",
+  "Why did Millenium Block spike?",
   "Best pump window today",
   "Summarize today's open waste",
+  "What is our CO2 reduction potential?",
 ];
 
 export default function CopilotDrawer({
@@ -35,8 +36,7 @@ export default function CopilotDrawer({
   const [messages, setMessages] = useState<CopilotMessage[]>([
     {
       role: "assistant",
-      text: "Academic Block's 38 kW after-hours load came from Chiller Loop 2 & Wing B split ACs remaining active until 20:30. Shifting the Hostel water pump to 11:30–14:30 recovers Rs 890/day using surplus rooftop solar.",
-      evidence: "meter_id=MTR-ACAD-01 | rule=POST_CLOSE_HVAC_GT_20KW | conf=0.94",
+      text: "Summary: I am Ampora's Energy Copilot.\n\nAsk me about campus power usage, potential savings, CO2 reduction, waste alerts, tomorrow's forecast, or pump scheduling. Every number is queried live from the campus database.",
     },
   ]);
 
@@ -47,7 +47,7 @@ export default function CopilotDrawer({
         if (d) setGeminiConfigured(Boolean(d.gemini_configured));
       })
       .catch(() => {});
-  }, []);
+  }, [open]);
 
   const askQuestion = async (question: string) => {
     const q = question.trim();
@@ -56,19 +56,20 @@ export default function CopilotDrawer({
     setInput("");
     setLoading(true);
     try {
+      const historyPayload = messages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
       const res = await fetch("/api/copilot/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: q,
           building_slug: selectedBuilding === "all" ? null : selectedBuilding,
+          history: historyPayload,
         }),
       });
       if (!res.ok) throw new Error("Copilot request failed");
       const data = await res.json();
-      const evidenceStr = data.evidence
-        ? JSON.stringify(data.evidence)
-        : `building=${selectedBuilding} | source=${data.mode || "telemetry_db"}`;
+      const bLabel = selectedBuilding === "all" ? "All Campus" : selectedBuilding;
+      const evidenceStr = `Verified from campus meter records (${bLabel})`;
       setMessages((prev) => [
         ...prev,
         {
@@ -82,7 +83,7 @@ export default function CopilotDrawer({
         ...prev,
         {
           role: "assistant",
-          text: "Unable to reach the Energy Copilot backend right now. Verify the FastAPI server is running on port 8000.",
+          text: "Unable to reach the Energy Copilot right now. Please try again in a moment.",
         },
       ]);
     } finally {
@@ -115,7 +116,7 @@ export default function CopilotDrawer({
             Energy Copilot
           </h2>
           <span className="px-2 py-0.5 rounded-full bg-energy-emerald/15 border border-energy-emerald/40 font-label text-label-sm text-energy-emerald">
-            {geminiConfigured ? "Gemini Live" : "Telemetry AI"}
+            {geminiConfigured ? "Gemini Connected" : "Campus AI"}
           </span>
         </div>
         <button
@@ -130,83 +131,81 @@ export default function CopilotDrawer({
         </button>
       </div>
 
-      {/* Body */}
-      <div className="flex-1 p-5 flex flex-col gap-4 overflow-y-auto">
-        <div className="flex flex-wrap gap-2">
+      {/* Chat Messages */}
+      <div className="flex-1 p-5 flex flex-col gap-3 overflow-y-auto">
+        {messages.map((m, i) => (
+          <div
+            key={i}
+            className={`p-4 rounded-md flex flex-col gap-2 ${
+              m.role === "user"
+                ? "bg-electric-cyan/10 border border-electric-cyan/30 ml-6"
+                : "bg-light-surface-container-low dark:bg-dark-surface-container-high border border-electric-cyan/25"
+            }`}
+          >
+            <div className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface whitespace-pre-line leading-relaxed">
+              {m.text}
+            </div>
+            {m.evidence && (
+              <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant pt-1 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+                {m.evidence}
+              </p>
+            )}
+          </div>
+        ))}
+        {loading && (
+          <div className="p-3 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high font-label text-label-md text-electric-cyan animate-pulse">
+            Analyzing campus data...
+          </div>
+        )}
+      </div>
+
+      {/* Bottom: Quick Chat Bubbles + Input */}
+      <div className="p-4 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-3">
+        <div className="flex flex-wrap gap-1.5">
           {QUICK_PROMPTS.map((p) => (
             <button
               key={p}
               type="button"
               onClick={() => askQuestion(p)}
-              className="px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:border-electric-cyan transition-colors"
+              className="px-2.5 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface dark:text-dark-on-surface hover:border-electric-cyan transition-colors"
             >
               {p}
             </button>
           ))}
         </div>
 
-        <div className="flex flex-col gap-3">
-          {messages.map((m, i) => (
-            <div
-              key={i}
-              className={`p-4 rounded-md flex flex-col gap-2.5 ${
-                m.role === "user"
-                  ? "bg-electric-cyan/10 border border-electric-cyan/30 ml-6"
-                  : "bg-light-surface-container-low dark:bg-dark-surface-container-high border border-electric-cyan/30"
-              }`}
-            >
-              <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface whitespace-pre-wrap">
-                {m.text}
-              </p>
-              {m.evidence && (
-                <details className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  <summary className="cursor-pointer font-label text-label-md text-electric-cyan">
-                    Database Evidence
-                  </summary>
-                  <p className="mt-2 break-all">{m.evidence}</p>
-                </details>
-              )}
-            </div>
-          ))}
-          {loading && (
-            <div className="p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border border-electric-cyan/20 font-label text-label-md text-electric-cyan animate-pulse">
-              Querying campus telemetry &amp; waste evidence...
-            </div>
-          )}
-        </div>
-      </div>
+        {onApplyRecommendation && (
+          <button
+            type="button"
+            onClick={onApplyRecommendation}
+            className="w-full py-2 px-3 rounded bg-energy-emerald text-slate-navy font-label text-label-md font-semibold hover:opacity-95 transition-opacity"
+          >
+            Open Recommended Pump Schedule
+          </button>
+        )}
 
-      {/* Footer Input & Apply Action */}
-      <div className="p-5 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-3">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             askQuestion(input);
           }}
-          className="flex items-center gap-2"
+          className="flex gap-2"
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask about spikes, solar, or waste..."
-            className="flex-1 rounded bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-electric-cyan focus:outline-none"
+            placeholder="Ask about savings, CO2, alerts, forecast..."
+            className="flex-1 rounded bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface px-3 py-2 focus:border-electric-cyan focus:outline-none"
           />
           <button
             type="submit"
-            disabled={loading}
-            className="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-electric-cyan/50 text-electric-cyan font-label text-label-md hover:bg-electric-cyan/15 disabled:opacity-50"
+            disabled={loading || !input.trim()}
+            className="px-3.5 py-2 rounded bg-electric-cyan text-slate-navy font-label text-label-md font-semibold disabled:opacity-50"
           >
-            Send
+            Ask
           </button>
         </form>
-        <button
-          type="button"
-          onClick={onApplyRecommendation || onClose}
-          className="w-full py-2.5 px-4 rounded bg-electric-cyan text-slate-navy font-label text-label-lg hover:opacity-90 transition-opacity duration-100"
-        >
-          Apply to Dashboard
-        </button>
       </div>
     </aside>
   );

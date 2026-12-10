@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   Area,
   AreaChart,
@@ -21,6 +21,16 @@ interface OverviewSectionProps {
   onExplainChart: (question: string) => void;
 }
 
+type SeriesKey = "total_kw" | "ac_kw" | "solar_kw" | "lights_kw" | "water_pump_kw";
+
+const SERIES_META: { key: SeriesKey; label: string; color: string; dashed?: boolean }[] = [
+  { key: "total_kw", label: "Total Meter", color: "#0284C7" },
+  { key: "ac_kw", label: "Estimated ACs", color: "#38BDF8", dashed: true },
+  { key: "solar_kw", label: "Rooftop Solar", color: "#F59E0B" },
+  { key: "lights_kw", label: "Lighting", color: "#10B981" },
+  { key: "water_pump_kw", label: "Water Pumps", color: "#A78BFA" },
+];
+
 export default function OverviewSection({
   summary,
   alerts,
@@ -29,6 +39,19 @@ export default function OverviewSection({
   onNavigate,
   onExplainChart,
 }: OverviewSectionProps) {
+  const [visibleSeries, setVisibleSeries] = useState<Record<SeriesKey, boolean>>({
+    total_kw: true,
+    ac_kw: true,
+    solar_kw: true,
+    lights_kw: false,
+    water_pump_kw: false,
+  });
+  const [selectedAppliance, setSelectedAppliance] = useState<string | null>(null);
+
+  const toggleSeries = (key: SeriesKey) => {
+    setVisibleSeries((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const openAlerts = alerts.filter((a) => a.status === "open");
   const topAlerts = openAlerts.slice(0, 3);
 
@@ -45,7 +68,6 @@ export default function OverviewSection({
   const liveSolarKw = liveMeter?.campus_solar_kw ?? latestPoint?.solar_kw ?? 46.4;
   const solarOffsetPct = liveTotalKw > 0 ? Math.round((liveSolarKw / liveTotalKw) * 100) : 31;
 
-  // Appliance split percentages from backend kWh totals
   const split = summary?.appliance_split_estimated;
   const acVal = split?.ac_kwh ?? 78.2;
   const labVal = split?.lab_equipment_kwh ?? 32.4;
@@ -58,22 +80,30 @@ export default function OverviewSection({
   const lightsPct = Math.round((lightsVal / totalSplit) * 100);
   const pumpPct = Math.max(1, 100 - acPct - labPct - lightsPct);
 
-  const liveAcKw = latestPoint?.ac_kw ?? 78.2;
   const f1Display = modelF1Pct ? `${(modelF1Pct * 100).toFixed(1)}% F1` : "93.4% F1";
 
-  const chartData = series.slice(-24).map((p) => ({
+  const chartData = series.map((p) => ({
     label: p.label,
     total_kw: p.total_kw,
     ac_kw: p.ac_kw,
     solar_kw: p.solar_kw,
+    lights_kw: p.lights_kw,
+    water_pump_kw: p.water_pump_kw,
   }));
 
   const updatedTime = liveMeter?.sim_time
     ? new Date(liveMeter.sim_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     : "10:15";
 
+  const appliances = [
+    { id: "ac", name: "HVAC & Split ACs", kwh: acVal, pct: acPct, color: "#38BDF8", seriesKey: "ac_kw" as SeriesKey },
+    { id: "lab", name: "Lab & IT Servers", kwh: labVal, pct: labPct, color: "#0284C7", seriesKey: "total_kw" as SeriesKey },
+    { id: "lights", name: "Campus Lighting", kwh: lightsVal, pct: lightsPct, color: "#10B981", seriesKey: "lights_kw" as SeriesKey },
+    { id: "pump", name: "Water Pumps (Movable)", kwh: pumpVal, pct: pumpPct, color: "#F59E0B", seriesKey: "water_pump_kw" as SeriesKey },
+  ];
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="view-enter flex flex-col gap-6">
       {/* Page Title & Transparency Pill */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -134,17 +164,17 @@ export default function OverviewSection({
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") onNavigate("alerts", alert.id);
                   }}
-                  className={`card-lift h-full p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border cursor-pointer hover:-translate-y-1 ${
+                  className={`card-lift h-full p-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-high border cursor-pointer ${
                     isCritical
-                      ? "border-crimson/40 hover:border-crimson"
-                      : "border-solar-amber/40 hover:border-solar-amber"
+                      ? "border-crimson/35 hover:border-crimson"
+                      : "border-solar-amber/35 hover:border-solar-amber"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <span className="inline-flex items-center gap-2 font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
                       <span
                         className={`w-2 h-2 rounded-full shrink-0 ${
-                          isCritical ? "bg-crimson animate-pulse" : "bg-solar-amber animate-pulse"
+                          isCritical ? "bg-crimson" : "bg-solar-amber"
                         }`}
                         aria-hidden="true"
                       />
@@ -175,61 +205,91 @@ export default function OverviewSection({
         </div>
       </section>
 
-      {/* Compact KPI Row (3 Cards) */}
+      {/* Compact KPI Row (3 Actionable Cards) */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-        <article className="card-lift h-full p-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:-translate-y-1 hover:border-energy-emerald">
-          <header className="flex items-center justify-between mb-2">
-            <h3 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Potential Savings
-            </h3>
-            <span className="material-symbols-outlined text-[20px] text-energy-emerald" aria-hidden="true">
-              savings
-            </span>
-          </header>
-          <p className="font-mono tabular-nums text-mono-lg text-light-on-surface dark:text-energy-emerald mb-1">
-            Rs {Math.round(savingsMonthly).toLocaleString()}/mo
-          </p>
-          <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Shifting pumps to 11:00–15:00 solar
-          </p>
+        <article className="card-lift h-full p-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-energy-emerald/70 flex flex-col justify-between">
+          <div>
+            <header className="flex items-center justify-between mb-2">
+              <h3 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Potential Savings
+              </h3>
+              <span className="material-symbols-outlined text-[20px] text-energy-emerald" aria-hidden="true">
+                savings
+              </span>
+            </header>
+            <p className="font-mono tabular-nums text-mono-lg text-light-on-surface dark:text-energy-emerald mb-1">
+              Rs {Math.round(savingsMonthly).toLocaleString()}/mo
+            </p>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              ~Rs {Math.round(savingsMonthly / 30).toLocaleString()}/day by shifting pumps to peak solar hours
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("forecast")}
+            className="mt-3 pt-2.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between text-xs font-medium text-energy-emerald hover:underline"
+          >
+            <span>Optimize pump schedule</span>
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">arrow_forward</span>
+          </button>
         </article>
 
-        <article className="card-lift h-full p-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:-translate-y-1 hover:border-electric-cyan">
-          <header className="flex items-center justify-between mb-2">
-            <h3 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              CO2 Reduction Potential
-            </h3>
-            <span className="material-symbols-outlined text-[20px] text-electric-cyan" aria-hidden="true">
-              eco
-            </span>
-          </header>
-          <p className="font-mono tabular-nums text-mono-lg text-light-on-surface dark:text-electric-cyan mb-1">
-            {Math.round(co2Monthly).toLocaleString()} kg/mo
-          </p>
-          <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Equivalent to {treesEquiv} mature campus trees
-          </p>
+        <article className="card-lift h-full p-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-electric-cyan/70 flex flex-col justify-between">
+          <div>
+            <header className="flex items-center justify-between mb-2">
+              <h3 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                CO2 Reduction Potential
+              </h3>
+              <span className="material-symbols-outlined text-[20px] text-electric-cyan" aria-hidden="true">
+                eco
+              </span>
+            </header>
+            <p className="font-mono tabular-nums text-mono-lg text-light-on-surface dark:text-electric-cyan mb-1">
+              {Math.round(co2Monthly).toLocaleString()} kg/mo
+            </p>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              ~{(co2Monthly * 12 / 1000).toFixed(1)} tonnes/yr • Equivalent to {treesEquiv} mature trees
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onExplainChart("What is our CO2 reduction potential and how is it calculated?")}
+            className="mt-3 pt-2.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between text-xs font-medium text-electric-cyan hover:underline"
+          >
+            <span>See carbon breakdown</span>
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">arrow_forward</span>
+          </button>
         </article>
 
-        <article className="card-lift h-full p-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:-translate-y-1 hover:border-solar-amber">
-          <header className="flex items-center justify-between mb-2">
-            <h3 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Open Waste Detected
-            </h3>
-            <span className="material-symbols-outlined text-[20px] text-solar-amber" aria-hidden="true">
-              bolt
-            </span>
-          </header>
-          <p className="font-mono tabular-nums text-mono-lg text-light-on-surface dark:text-solar-amber mb-1">
-            Rs {Math.round(wastedOpen).toLocaleString()}
-          </p>
-          <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {openCount} active alerts across {uniqueBuildingsWithAlerts} buildings
-          </p>
+        <article className="card-lift h-full p-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-solar-amber/70 flex flex-col justify-between">
+          <div>
+            <header className="flex items-center justify-between mb-2">
+              <h3 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Open Waste Detected
+              </h3>
+              <span className="material-symbols-outlined text-[20px] text-solar-amber" aria-hidden="true">
+                bolt
+              </span>
+            </header>
+            <p className="font-mono tabular-nums text-mono-lg text-light-on-surface dark:text-solar-amber mb-1">
+              Rs {Math.round(wastedOpen).toLocaleString()}
+            </p>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {openCount} active alerts across {uniqueBuildingsWithAlerts} buildings
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("alerts")}
+            className="mt-3 pt-2.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between text-xs font-medium text-solar-amber hover:underline"
+          >
+            <span>Inspect alerts on calendar</span>
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">arrow_forward</span>
+          </button>
         </article>
       </section>
 
-      {/* Today's Plain-Language Campus Briefing (5-Bullet Summary) */}
+      {/* Today's Plain-Language Campus Briefing */}
       <section className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-5">
         <div className="flex items-center justify-between gap-4 mb-3">
           <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
@@ -299,7 +359,7 @@ export default function OverviewSection({
 
       {/* Main Charts Row */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Left: Building Meter Power Area Chart (7 cols) */}
+        {/* Left: Interactive Building Meter Power Area Chart (7 cols) */}
         <div className="lg:col-span-7 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col justify-between gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -312,7 +372,7 @@ export default function OverviewSection({
                 </span>
               </div>
               <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Total Meter kW vs. Estimated ACs vs. Rooftop Solar
+                Toggle telemetry layers below to inspect live load vs. solar generation
               </p>
             </div>
             <button
@@ -322,7 +382,7 @@ export default function OverviewSection({
                   "Explain the Building Meter Power curve, AC load share, and rooftop solar offset today."
                 )
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:border-electric-cyan hover:text-electric-cyan transition-colors duration-100"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:border-electric-cyan hover:text-electric-cyan transition-colors duration-150"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 psychology
@@ -336,82 +396,125 @@ export default function OverviewSection({
               <AreaChart data={chartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gradTotal" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0EA5E9" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#0EA5E9" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#0284C7" stopOpacity={0.32} />
+                    <stop offset="100%" stopColor="#0284C7" stopOpacity={0.02} />
                   </linearGradient>
                   <linearGradient id="gradSolar" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#F59E0B" stopOpacity={0.35} />
+                    <stop offset="0%" stopColor="#F59E0B" stopOpacity={0.28} />
                     <stop offset="100%" stopColor="#F59E0B" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(136,146,155,0.14)" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" vertical={false} />
                 <XAxis
                   dataKey="label"
-                  tick={{ fill: "#88929B", fontSize: 10, fontFamily: "JetBrains Mono" }}
+                  tick={{ fill: "#94A3B8", fontSize: 10, fontFamily: "JetBrains Mono" }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fill: "#88929B", fontSize: 10, fontFamily: "JetBrains Mono" }}
+                  tick={{ fill: "#94A3B8", fontSize: 10, fontFamily: "JetBrains Mono" }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#151B2A",
-                    borderColor: "rgba(34, 211, 238, 0.35)",
+                    backgroundColor: "#0C111D",
+                    borderColor: "rgba(56, 189, 248, 0.35)",
                     borderRadius: "8px",
                     fontFamily: "JetBrains Mono",
                     fontSize: "12px",
-                    color: "#DCE2F6",
+                    color: "#F1F5F9",
                   }}
                 />
-                <Area
-                  type="monotone"
-                  dataKey="total_kw"
-                  name="Total Meter (kW)"
-                  stroke="#0EA5E9"
-                  strokeWidth={2.5}
-                  fill="url(#gradTotal)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="ac_kw"
-                  name="Estimated ACs (kW)"
-                  stroke="#22D3EE"
-                  strokeWidth={2}
-                  strokeDasharray="5 3"
-                  fill="none"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="solar_kw"
-                  name="Rooftop Solar (kW)"
-                  stroke="#F59E0B"
-                  strokeWidth={2}
-                  fill="url(#gradSolar)"
-                />
+                {visibleSeries.total_kw && (
+                  <Area
+                    type="monotone"
+                    dataKey="total_kw"
+                    name="Total Meter (kW)"
+                    stroke="#0284C7"
+                    strokeWidth={2.5}
+                    fill="url(#gradTotal)"
+                    animationDuration={450}
+                    animationEasing="ease-out"
+                  />
+                )}
+                {visibleSeries.ac_kw && (
+                  <Area
+                    type="monotone"
+                    dataKey="ac_kw"
+                    name="Estimated ACs (kW)"
+                    stroke="#38BDF8"
+                    strokeWidth={2}
+                    strokeDasharray="5 3"
+                    fill="none"
+                    animationDuration={450}
+                    animationEasing="ease-out"
+                  />
+                )}
+                {visibleSeries.solar_kw && (
+                  <Area
+                    type="monotone"
+                    dataKey="solar_kw"
+                    name="Rooftop Solar (kW)"
+                    stroke="#F59E0B"
+                    strokeWidth={2}
+                    fill="url(#gradSolar)"
+                    animationDuration={450}
+                    animationEasing="ease-out"
+                  />
+                )}
+                {visibleSeries.lights_kw && (
+                  <Area
+                    type="monotone"
+                    dataKey="lights_kw"
+                    name="Lighting (kW)"
+                    stroke="#10B981"
+                    strokeWidth={1.8}
+                    fill="none"
+                    animationDuration={450}
+                    animationEasing="ease-out"
+                  />
+                )}
+                {visibleSeries.water_pump_kw && (
+                  <Area
+                    type="monotone"
+                    dataKey="water_pump_kw"
+                    name="Water Pumps (kW)"
+                    stroke="#A78BFA"
+                    strokeWidth={1.8}
+                    fill="none"
+                    animationDuration={450}
+                    animationEasing="ease-out"
+                  />
+                )}
               </AreaChart>
             </ResponsiveContainer>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md">
-            <span className="inline-flex items-center gap-2 text-light-on-surface dark:text-dark-on-surface">
-              <span className="w-3 h-1 rounded-full bg-voltage-sky" aria-hidden="true" /> Total Meter (
-              {liveTotalKw.toFixed(1)} kW)
-            </span>
-            <span className="inline-flex items-center gap-2 text-light-on-surface dark:text-dark-on-surface">
-              <span className="w-3 h-1 rounded-full bg-electric-cyan" aria-hidden="true" /> Estimated ACs (
-              {liveAcKw.toFixed(1)} kW)
-            </span>
-            <span className="inline-flex items-center gap-2 text-light-on-surface dark:text-dark-on-surface">
-              <span className="w-3 h-1 rounded-full bg-solar-amber" aria-hidden="true" /> Rooftop Solar (
-              {liveSolarKw.toFixed(1)} kW)
-            </span>
+          {/* Interactive Series Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+            {SERIES_META.map((s) => {
+              const active = visibleSeries[s.key];
+              return (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => toggleSeries(s.key)}
+                  className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full border font-label text-label-md transition-all duration-150 ${
+                    active
+                      ? "bg-light-surface-container-low dark:bg-dark-surface-container-high border-electric-cyan/40 text-light-on-surface dark:text-dark-on-surface"
+                      : "border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant opacity-55 hover:opacity-90"
+                  }`}
+                >
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: s.color }} />
+                  <span>{s.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Right: Estimated Appliance Split Horizontal Bar Chart (5 cols) */}
+        {/* Right: Interactive Estimated Appliance Split (5 cols) */}
         <div className="lg:col-span-5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
@@ -419,7 +522,7 @@ export default function OverviewSection({
                 Estimated Appliance Split
               </h2>
               <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                ML disaggregation from single-meter feed
+                Click any category to highlight its curve on the left
               </p>
             </div>
             <span className="shrink-0 px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -427,62 +530,40 @@ export default function OverviewSection({
             </span>
           </div>
 
-          <div className="flex flex-col gap-4">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                  HVAC &amp; Split ACs
-                </span>
-                <span className="font-mono tabular-nums text-mono-sm text-electric-cyan">
-                  {acVal.toFixed(1)} kWh ({acPct}%)
-                </span>
-              </div>
-              <div className="w-full h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
-                <div className="h-full rounded-full bg-electric-cyan" style={{ width: `${acPct}%` }} />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                  Lab &amp; IT Servers
-                </span>
-                <span className="font-mono tabular-nums text-mono-sm text-voltage-sky">
-                  {labVal.toFixed(1)} kWh ({labPct}%)
-                </span>
-              </div>
-              <div className="w-full h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
-                <div className="h-full rounded-full bg-voltage-sky" style={{ width: `${labPct}%` }} />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                  Campus Lighting
-                </span>
-                <span className="font-mono tabular-nums text-mono-sm text-energy-emerald">
-                  {lightsVal.toFixed(1)} kWh ({lightsPct}%)
-                </span>
-              </div>
-              <div className="w-full h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
-                <div className="h-full rounded-full bg-energy-emerald" style={{ width: `${lightsPct}%` }} />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                  Water Pumps (Movable)
-                </span>
-                <span className="font-mono tabular-nums text-mono-sm text-solar-amber">
-                  {pumpVal.toFixed(1)} kWh ({pumpPct}%)
-                </span>
-              </div>
-              <div className="w-full h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
-                <div className="h-full rounded-full bg-solar-amber" style={{ width: `${pumpPct}%` }} />
-              </div>
-            </div>
+          <div className="flex flex-col gap-3">
+            {appliances.map((ap) => {
+              const isSel = selectedAppliance === ap.id;
+              return (
+                <button
+                  key={ap.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedAppliance(isSel ? null : ap.id);
+                    setVisibleSeries((prev) => ({ ...prev, [ap.seriesKey]: true }));
+                  }}
+                  className={`text-left p-2.5 -mx-2.5 rounded-md transition-colors duration-150 ${
+                    isSel
+                      ? "bg-light-surface-container-low dark:bg-dark-surface-container-high"
+                      : "hover:bg-light-surface-container-low/60 dark:hover:bg-dark-surface-container-high/50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                      {ap.name}
+                    </span>
+                    <span className="font-mono tabular-nums text-mono-sm" style={{ color: ap.color }}>
+                      {ap.kwh.toFixed(1)} kWh ({ap.pct}%)
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
+                    <div
+                      className="smooth-bar h-full rounded-full"
+                      style={{ width: `${ap.pct}%`, backgroundColor: ap.color }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
           <div className="pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">

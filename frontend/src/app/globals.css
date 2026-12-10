@@ -3,87 +3,69 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Brand & Telemetry Accents */
-  --color-electric-cyan: #22D3EE;
-  --color-energy-emerald: #10B981;
-  --color-solar-amber: #F59E0B;
-  --color-voltage-sky: #0EA5E9;
-  --color-crimson: #EF4444;
-  --color-slate-navy: #0B1220;
+  /* Refined Architectural Telemetry Palette (No generic neon slop) */
+  --color-electric-cyan: #38BDF8;   /* Azure Signal — primary interactive telemetry */
+  --color-energy-emerald: #10B981;  /* Sage Emerald — solar & verified savings */
+  --color-solar-amber: #F59E0B;     /* Warm Copper Amber — solar & movable windows */
+  --color-voltage-sky: #0284C7;     /* Deep Signal Blue — main meter load */
+  --color-crimson: #EF4444;         /* Coral Crimson — active waste alerts */
+  --color-slate-navy: #090D16;      /* Obsidian Slate — deep canvas */
 
-  /* Light Mode Semantic Surfaces */
-  --color-light-primary: #006591;
+  /* Light Mode Semantic Surfaces (Alabaster Studio) */
+  --color-light-primary: #0369A1;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #0EA5E9;
-  --color-light-on-primary-container: #003751;
-  --color-light-secondary: #006C49;
+  --color-light-primary-container: #0284C7;
+  --color-light-on-primary-container: #0C4A6E;
+  --color-light-secondary: #047857;
   --color-light-on-secondary: #FFFFFF;
-  --color-light-secondary-container: #6CF8BB;
-  --color-light-on-secondary-container: #00714D;
-  --color-light-tertiary: #855300;
+  --color-light-secondary-container: #D1FAE5;
+  --color-light-on-secondary-container: #065F46;
+  --color-light-tertiary: #B45309;
   --color-light-on-tertiary: #FFFFFF;
-  --color-light-tertiary-container: #D88A00;
-  --color-light-on-tertiary-container: #4A2C00;
-  --color-light-error: #B91A24;
+  --color-light-error: #DC2626;
   --color-light-on-error: #FFFFFF;
-  --color-light-error-container: #FFDAD7;
-  --color-light-on-error-container: #930013;
-  --color-light-background: #F9F9FF;
-  --color-light-on-background: #151B2A;
-  --color-light-surface: #F9F9FF;
-  --color-light-surface-dim: #D3DAEE;
-  --color-light-surface-bright: #F9F9FF;
+  --color-light-background: #F8FAFC;
+  --color-light-on-background: #0F172A;
+  --color-light-surface: #F8FAFC;
   --color-light-surface-container-lowest: #FFFFFF;
-  --color-light-surface-container-low: #F1F3FF;
-  --color-light-surface-container: #E9EDFF;
-  --color-light-surface-container-high: #E2E8FC;
-  --color-light-surface-container-highest: #DCE2F6;
-  --color-light-on-surface: #151B2A;
-  --color-light-surface-variant: #DAE4EE;
-  --color-light-on-surface-variant: #3E4850;
-  --color-light-outline: #6E7881;
-  --color-light-outline-variant: #BEC8D2;
+  --color-light-surface-container-low: #F1F5F9;
+  --color-light-surface-container: #E2E8F0;
+  --color-light-surface-container-high: #CBD5E1;
+  --color-light-on-surface: #0F172A;
+  --color-light-on-surface-variant: #475569;
+  --color-light-outline: #64748B;
+  --color-light-outline-variant: #E2E8F0;
 
-  /* Dark Mode Semantic Surfaces */
-  --color-dark-primary: #89CEFF;
-  --color-dark-on-primary: #00344D;
-  --color-dark-primary-container: #0EA5E9;
-  --color-dark-on-primary-container: #003751;
-  --color-dark-secondary: #4EDEA3;
-  --color-dark-on-secondary: #003824;
-  --color-dark-secondary-container: #00A572;
-  --color-dark-on-secondary-container: #002114;
-  --color-dark-tertiary: #FFB95F;
-  --color-dark-on-tertiary: #472A00;
-  --color-dark-tertiary-container: #D88A00;
-  --color-dark-on-tertiary-container: #4A2C00;
-  --color-dark-error: #FFB3AD;
-  --color-dark-on-error: #68000A;
-  --color-dark-error-container: #930013;
-  --color-dark-on-error-container: #FFDAD7;
-  --color-dark-background: #0C1321;
-  --color-dark-on-background: #DCE2F6;
-  --color-dark-surface: #0C1321;
-  --color-dark-surface-dim: #0C1321;
-  --color-dark-surface-bright: #323949;
-  --color-dark-surface-container-lowest: #070E1C;
-  --color-dark-surface-container-low: #151B2A;
-  --color-dark-surface-container: #19202E;
-  --color-dark-surface-container-high: #232A39;
-  --color-dark-surface-container-highest: #2E3544;
-  --color-dark-on-surface: #DCE2F6;
-  --color-dark-surface-variant: #3E4850;
-  --color-dark-on-surface-variant: #BEC8D2;
-  --color-dark-outline: #88929B;
-  --color-dark-outline-variant: #3E4850;
+  /* Dark Mode Semantic Surfaces (Obsidian Telemetry) */
+  --color-dark-primary: #38BDF8;
+  --color-dark-on-primary: #082F49;
+  --color-dark-primary-container: #0284C7;
+  --color-dark-on-primary-container: #E0F2FE;
+  --color-dark-secondary: #34D399;
+  --color-dark-on-secondary: #022C22;
+  --color-dark-tertiary: #FBBF24;
+  --color-dark-on-tertiary: #451A03;
+  --color-dark-error: #F87171;
+  --color-dark-on-error: #450A0A;
+  --color-dark-background: #090D16;
+  --color-dark-on-background: #F1F5F9;
+  --color-dark-surface: #090D16;
+  --color-dark-surface-container-lowest: #0C111D;
+  --color-dark-surface-container-low: #111827;
+  --color-dark-surface-container: #141C2B;
+  --color-dark-surface-container-high: #1E293B;
+  --color-dark-on-surface: #F1F5F9;
+  --color-dark-on-surface-variant: #94A3B8;
+  --color-dark-outline: #64748B;
+  --color-dark-outline-variant: rgba(148, 163, 184, 0.16);
 
   /* Typography */
-  --font-display: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-headline: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-title: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-body: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-label: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-headline: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-title: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-label: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* Radii */
   --radius-sm: 4px;
@@ -93,19 +75,19 @@
   --radius-xl: 20px;
 }
 
-/* Typography Scale Helpers matching Stitch tokens */
+/* Typography Scale */
 .text-display-lg { font-size: 36px; line-height: 44px; letter-spacing: -0.5px; font-weight: 700; }
-.text-headline-lg { font-size: 24px; line-height: 32px; letter-spacing: -0.25px; font-weight: 700; }
-.text-headline-md { font-size: 20px; line-height: 28px; letter-spacing: -0.1px; font-weight: 600; }
-.text-title-lg { font-size: 16px; line-height: 24px; letter-spacing: 0px; font-weight: 600; }
+.text-headline-lg { font-size: 24px; line-height: 32px; letter-spacing: -0.3px; font-weight: 700; }
+.text-headline-md { font-size: 18px; line-height: 26px; letter-spacing: -0.15px; font-weight: 600; }
+.text-title-lg { font-size: 15px; line-height: 22px; letter-spacing: -0.05px; font-weight: 600; }
 .text-title-md { font-size: 14px; line-height: 20px; letter-spacing: 0px; font-weight: 600; }
 .text-body-lg { font-size: 15px; line-height: 22px; letter-spacing: 0px; font-weight: 400; }
-.text-body-md { font-size: 14px; line-height: 20px; letter-spacing: 0px; font-weight: 400; }
-.text-label-lg { font-size: 13px; line-height: 18px; letter-spacing: 0.2px; font-weight: 600; }
-.text-label-md { font-size: 12px; line-height: 16px; letter-spacing: 0.3px; font-weight: 500; }
-.text-label-sm { font-size: 11px; line-height: 14px; letter-spacing: 0.4px; font-weight: 600; }
-.text-mono-lg { font-size: 28px; line-height: 34px; letter-spacing: -0.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.text-mono-md { font-size: 16px; line-height: 22px; letter-spacing: 0px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.text-body-md { font-size: 13.5px; line-height: 20px; letter-spacing: 0px; font-weight: 400; }
+.text-label-lg { font-size: 13px; line-height: 18px; letter-spacing: 0.1px; font-weight: 600; }
+.text-label-md { font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 500; }
+.text-label-sm { font-size: 11px; line-height: 14px; letter-spacing: 0.3px; font-weight: 600; }
+.text-mono-lg { font-size: 26px; line-height: 32px; letter-spacing: -0.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.text-mono-md { font-size: 15px; line-height: 22px; letter-spacing: 0px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .text-mono-sm { font-size: 12px; line-height: 16px; letter-spacing: 0px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* Material Symbols Outlined */
@@ -127,23 +109,68 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* Blueprint Circuit Grid */
+/* Subtle Architectural Grid */
 .blueprint-grid {
   background-image:
-    linear-gradient(to right, rgba(34, 211, 238, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(34, 211, 238, 0.06) 1px, transparent 1px);
+    linear-gradient(to right, rgba(56, 189, 248, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.045) 1px, transparent 1px);
   background-size: 32px 32px;
 }
 
 html:not(.dark) .blueprint-grid {
   background-image:
-    linear-gradient(to right, rgba(14, 165, 233, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(14, 165, 233, 0.08) 1px, transparent 1px);
+    linear-gradient(to right, rgba(2, 132, 199, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(2, 132, 199, 0.06) 1px, transparent 1px);
 }
 
-/* Hologram Hover & Selection Physics */
+/* Professional Spring-Inspired Motion Choreography */
+@keyframes viewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes popoverEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes subtleHeartbeat {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.88);
+  }
+}
+
+.view-enter {
+  animation: viewEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.popover-enter {
+  animation: popoverEnter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.live-dot {
+  animation: subtleHeartbeat 2.4s ease-in-out infinite;
+}
+
 .holo-node {
-  transition: transform 250ms cubic-bezier(0.16, 1, 0.3, 1), filter 250ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
   cursor: pointer;
 }
 
@@ -152,16 +179,32 @@ html:not(.dark) .blueprint-grid {
   transform: translateY(-6px);
 }
 
-/* Card & Interactive Lift */
 .card-lift {
-  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1), border-color 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease;
+}
+
+.card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.28);
+}
+
+.smooth-bar {
+  transition: width 550ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .view-enter,
+  .popover-enter,
+  .live-dot,
   .holo-node,
   .card-lift,
+  .smooth-bar,
   * {
-    transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

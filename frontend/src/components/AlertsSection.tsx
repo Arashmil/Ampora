@@ -18,6 +18,8 @@ interface AlertsSectionProps {
   unknownLoads: UnknownLoadItem[];
   series: DashboardSeriesPoint[];
   focusedAlertId: number | null;
+  selectedDate: string;
+  onSelectDate: (date: string) => void;
   onRefresh: () => void;
   onExplainAlert: (question: string) => void;
 }
@@ -27,12 +29,34 @@ export default function AlertsSection({
   unknownLoads,
   series,
   focusedAlertId,
+  selectedDate,
+  onSelectDate,
   onRefresh,
   onExplainAlert,
 }: AlertsSectionProps) {
   const [selectedId, setSelectedId] = useState<number | null>(focusedAlertId);
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "resolved">("all");
   const [unknownLabel, setUnknownLabel] = useState("");
   const [savingLoad, setSavingLoad] = useState(false);
+
+  // Calendar month state (defaults to latest alert month or current month)
+  const latestAlertDate = alerts[0]?.date ? new Date(alerts[0].date) : new Date();
+  const [calYear, setCalYear] = useState(latestAlertDate.getFullYear());
+  const [calMonth, setCalMonth] = useState(latestAlertDate.getMonth());
+
+  // Group alerts by YYYY-MM-DD for calendar dots & totals
+  const alertsByDate: Record<string, { count: number; openCount: number; rupees: number }> = {};
+  for (const a of alerts) {
+    const d = a.date || a.start_time.slice(0, 10);
+    if (!alertsByDate[d]) alertsByDate[d] = { count: 0, openCount: 0, rupees: 0 };
+    alertsByDate[d].count += 1;
+    if (a.status === "open") alertsByDate[d].openCount += 1;
+    alertsByDate[d].rupees += a.rupees_wasted;
+  }
+
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const firstWeekday = new Date(calYear, calMonth, 1).getDay();
+  const monthLabel = new Date(calYear, calMonth, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
 
   useEffect(() => {
     if (focusedAlertId) setSelectedId(focusedAlertId);
@@ -92,12 +116,19 @@ export default function AlertsSection({
     }
   };
 
-  // Real chart data from summary.series with baseline estimate
-  const chartData = series.slice(-24).map((p) => ({
+  // Full 24h chart data from summary.series with baseline estimate
+  const chartData = series.map((p) => ({
     label: p.label,
     total_kw: p.total_kw,
     baseline_kw: Number(Math.max(8, p.total_kw - p.ac_kw * 0.45).toFixed(1)),
   }));
+
+  const humanizeRule = (rule: string) => {
+    if (rule.includes("ac_kw")) return "Estimated AC load stayed ON outside building operating hours";
+    if (rule.includes("lights_kw")) return "Lighting load stayed ON in an empty building after hours";
+    if (rule.includes("water_pump_kw")) return "Water pump ran continuously for over 2 hours (possible dry run)";
+    return rule;
+  };
 
   // Determine ReferenceArea x1/x2 labels on the chart
   const getEvidenceLabels = () => {
@@ -127,8 +158,14 @@ export default function AlertsSection({
 
   const ev = getEvidenceLabels();
 
+  const filteredAlerts = alerts.filter((a) => {
+    const statusOk = statusFilter === "all" || a.status === statusFilter;
+    const dateOk = !selectedDate || (a.date || a.start_time.slice(0, 10)) === selectedDate;
+    return statusOk && dateOk;
+  });
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="view-enter flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
@@ -138,10 +175,132 @@ export default function AlertsSection({
             Click any alert below to highlight its exact Alert Evidence window on the meter curve.
           </p>
         </div>
-        <span className="font-mono tabular-nums text-mono-md text-light-error dark:text-dark-error">
-          Rs {totalWaste.toLocaleString()} Total Open Waste
-        </span>
+        <div className="flex items-center gap-3">
+          <div className="inline-flex p-1 rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant gap-1">
+            {(["all", "open", "resolved"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setStatusFilter(f)}
+                className={`px-3 py-1 rounded font-label text-label-md capitalize transition-colors ${
+                  statusFilter === f
+                    ? "bg-electric-cyan text-slate-navy"
+                    : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+          <span className="font-mono tabular-nums text-mono-md text-light-error dark:text-dark-error">
+            Rs {totalWaste.toLocaleString()} Total Open Waste
+          </span>
+        </div>
       </div>
+
+      {/* 0. Calendar-Based Alert Explorer (Synced with Website Date) */}
+      <section className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              Alert Calendar — {monthLabel}
+            </h2>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Click any highlighted day to filter alerts and sync all dashboard graphs to that date.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {selectedDate && (
+              <button
+                type="button"
+                onClick={() => onSelectDate("")}
+                className="px-3 py-1 rounded bg-electric-cyan/15 text-electric-cyan font-label text-label-md hover:bg-electric-cyan/25"
+              >
+                Show All Dates ({selectedDate})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (calMonth === 0) {
+                  setCalMonth(11);
+                  setCalYear((y) => y - 1);
+                } else {
+                  setCalMonth((m) => m - 1);
+                }
+              }}
+              className="px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant text-xs"
+            >
+              Prev
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (calMonth === 11) {
+                  setCalMonth(0);
+                  setCalYear((y) => y + 1);
+                } else {
+                  setCalMonth((m) => m + 1);
+                }
+              }}
+              className="px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant text-xs"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-7 gap-1.5 text-center text-[11px]">
+          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+            <div key={d} className="font-label text-light-on-surface-variant dark:text-dark-on-surface-variant py-1">
+              {d}
+            </div>
+          ))}
+          {Array.from({ length: firstWeekday }).map((_, i) => (
+            <div key={`empty-${i}`} />
+          ))}
+          {Array.from({ length: daysInMonth }).map((_, idx) => {
+            const day = idx + 1;
+            const dateStr = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+            const info = alertsByDate[dateStr];
+            const isSel = selectedDate === dateStr;
+            return (
+              <button
+                key={dateStr}
+                type="button"
+                onClick={() => onSelectDate(isSel ? "" : dateStr)}
+                className={`p-2 rounded border text-left transition-all ${
+                  isSel
+                    ? "border-electric-cyan bg-electric-cyan/15"
+                    : info?.openCount
+                    ? "border-crimson/40 bg-crimson/5 hover:border-crimson"
+                    : "border-light-outline-variant/60 dark:border-dark-outline-variant/60 hover:border-electric-cyan/50"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-semibold">{day}</span>
+                  {info && (
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        info.openCount > 0 ? "bg-crimson" : "bg-energy-emerald"
+                      }`}
+                    />
+                  )}
+                </div>
+                {info ? (
+                  <div className="text-[10px] font-mono text-solar-amber truncate mt-0.5">
+                    {info.count} • Rs {Math.round(info.rupees)}
+                  </div>
+                ) : (
+                  <div className="text-[10px] text-light-on-surface-variant/40 dark:text-dark-on-surface-variant/40 mt-0.5">
+                    —
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* 1. Real Interactive Alert Evidence Chart */}
       <section className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-4">
@@ -152,8 +311,8 @@ export default function AlertsSection({
             </h2>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {activeAlert
-                ? `Focused window: ${activeAlert.building_name} (${ev.range}) • Rule: ${activeAlert.rule_fired}`
-                : "Focused window: Academic Block (18:30–21:00) • Rule: POST_CLOSE_HVAC_GT_20KW"}
+                ? `${activeAlert.building_name} (${ev.range}) — ${humanizeRule(activeAlert.rule_fired)}`
+                : "Select any alert below to inspect the exact meter spike window and baseline."}
             </p>
           </div>
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-crimson/15 border border-crimson/40 font-label text-label-md text-light-error dark:text-dark-error">
@@ -276,7 +435,7 @@ export default function AlertsSection({
 
       {/* 3. Explainable Waste Alerts Feed */}
       <section className="flex flex-col gap-4">
-        {alerts.map((alert) => {
+        {filteredAlerts.map((alert) => {
           const isSelected = activeAlert?.id === alert.id;
           const isResolved = alert.status === "resolved";
           return (
@@ -306,8 +465,8 @@ export default function AlertsSection({
                     {Math.round(alert.confidence * 100)}% confidence • {alert.duration_minutes}m
                   </p>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Rule: {alert.rule_fired}
+                <span className="px-2.5 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {humanizeRule(alert.rule_fired)}
                 </span>
               </header>
 

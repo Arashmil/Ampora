@@ -282,4 +282,14 @@ def confirm_upload(db: Session, upload_id: int, mapping: Dict[str, str]) -> Dict
     uf.rows_imported = rows_imported
     uf.confirmed_at = datetime.utcnow()
     db.commit()
-    return {"id": uf.id, "status": uf.status, "rows_imported": rows_imported}
+
+    analysis = {}
+    if rows_imported > 0 and uf.file_ext in STRUCTURED_EXTS:
+        vals = [r["total_kw"] for r in records]
+        analysis = {
+            "avg_kw": round(sum(vals) / len(vals), 2),
+            "peak_kw": round(max(vals), 2),
+            "forecast_recompute_queued": True,
+        }
+
+    return {"id": uf.id, "status": uf.status, "rows_imported": rows_imported, "analysis": analysis}

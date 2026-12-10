@@ -10,3 +10,4 @@ backend/data/weather_cache.json
 frontend/node_modules/
 frontend/.next/
 .vercel
+sample_uploads/

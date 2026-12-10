@@ -1,0 +1,11 @@
+{
+  "lat": 15.1683,
+  "lon": 76.8482,
+  "city": "Allipura",
+  "region": "Karnataka",
+  "country": "India",
+  "display_name": "Allipura, Karnataka, India",
+  "entered_query": "https://www.google.com/maps/place/Ballari+Institute+of+Technology+%26+Management/@15.1683119,76.8482012,17z/data=!3m2!4b1!5s0x3bb712e79608afe7:0x7a1ab4459fa838e2!4m6!3m5!1s0x3bb712e70b405543:0x31ac9483bd758def!8m2!3d15.1683067!4d76.8507761!16s%2Fg%2F11cm05p6v7?entry=ttu&g_ep=EgoyMDI2MTIwNy4wIKXMDSoASAFQAw%3D%3D",
+  "source": "manual_link_or_coords",
+  "detected_at": "2026-12-10T09:06:33.287029"
+}

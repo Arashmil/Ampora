@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -61,6 +62,17 @@ def main():
         cwd=str(BACKEND_DIR),
         env=env,
     )
+
+    # Wait for backend health before starting Next.js so browser never hits ECONNREFUSED
+    for _ in range(40):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=1) as resp:
+                if resp.status == 200:
+                    break
+        except Exception:
+            if backend_proc.poll() is not None:
+                break
+            time.sleep(0.5)
 
     print("Starting Ampora Frontend (Next.js on http://127.0.0.1:3000)...")
     frontend_proc = subprocess.Popen(

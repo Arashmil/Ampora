@@ -20,4 +20,5 @@ dependencies = [
     "pydantic>=2.9.2",
     "python-dotenv>=1.0.1",
     "psycopg2-binary>=2.9.9",
+    "google-antigravity>=0.1.24",
 ]
